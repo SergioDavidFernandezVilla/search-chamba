@@ -1,0 +1,13 @@
+talent_pool:
+  company_name: [BairesDev, Crossover, Turing, Andela, X-Team, Micro1, Braintrust, Revelo, Mercor, Jobot, CyberCoders, Motion Recruitment, Dice, Canonical]
+  board_token: [bairesdev, crossover, turing, andela, xteam, micro1, braintrust, revelo, mercor, jobot, cybercoders, motionrecruitment, dice, canonical]
+  domain: [bairesdev.com, crossover.com, turing.com, andela.com, x-team.com, micro1.ai, usebraintrust.com, revelo.com, mercor.com, jobot.com, cybercoders.com, motionrecruitment.com, dice.com, canonical.com]
+ai_training_gig:
+  company_name: [Outlier, Remotasks, DataAnnotation, Alignerr, Soul AI, Invisible Technologies, Toloka, Appen, Telus Digital]
+  board_token: [outlier, remotasks, dataannotation, alignerr, soulai, invisibletech, toloka, appen, telusdigital]
+  domain: [outlier.ai, remotasks.com, dataannotation.tech, alignerr.com, soulai.co, invisible.co, toloka.ai, appen.com, telusdigital.com]
+  conditional: {company_name: Scale AI, board_token: scaleai, domain: scale.com, roles: [AI Trainer, Contributor]}
+custom_blocked:
+  company_name: []
+  board_token: []
+  domain: []

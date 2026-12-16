@@ -1,0 +1,58 @@
+"""Manual requirement decisions are local and tied to one analysis revision."""
+import hashlib
+import json
+from datetime import datetime, UTC
+from typing import Literal
+
+from fastapi import HTTPException
+from pydantic import BaseModel, Field
+
+from .assessment import assessment
+
+
+class Review(BaseModel):
+    revision: str = Field(min_length=64,max_length=64)
+    index: int = Field(ge=0)
+    decision: Literal["met","missing","unknown"]
+    evidence_id: str = Field(default="",max_length=150)
+    reason: str = Field(min_length=1,max_length=500)
+
+
+def revision(content_hash, raw):
+    return hashlib.sha256((content_hash+"\n"+(raw or "")).encode()).hexdigest()
+
+
+def resolve(db, job_id, change, verified):
+    db.execute("BEGIN IMMEDIATE")
+    row = db.execute("SELECT content_hash,llm_rationale_json FROM jobs WHERE id=? AND status='scored'",
+                     (job_id,)).fetchone()
+    if not row or revision(*row)!=change.revision:
+        raise HTTPException(409,"La evaluación cambió. Actualiza la vacante.")
+    data = json.loads(row[1] or "{}")
+    reqs = data.get("requirements") or []
+    if change.index>=len(reqs) or not change.reason.strip():
+        raise HTTPException(422,"Revisa el requisito y escribe el motivo.")
+    r = reqs[change.index]
+    if r["kind"] not in ("mandatory","contract") or not r.get("quote_verified"):
+        raise HTTPException(422,"Se necesita un requisito crítico con cita verificada.")
+    ids = []
+    if r["kind"]=="mandatory" and change.decision=="met":
+        if change.evidence_id.strip() not in verified:
+            raise HTTPException(422,"Indica el ID de un logro verificado del perfil.")
+        ids = [change.evidence_id.strip()]
+    when = datetime.now(UTC).isoformat()
+    db.execute("""INSERT INTO requirement_reviews(job_id,content_hash,requirement_index,name,
+        previous_status,decision,evidence_id,reason,reviewed_at) VALUES(?,?,?,?,?,?,?,?,?)""",
+        (job_id,row[0],change.index,r["name"],r["status"],change.decision,
+         ids[0] if ids else None,change.reason.strip(),when))
+    r.update(status=change.decision,evidence_ids=ids,reviewed_at=when)
+    # Remove only the duplicate model label. Other requirements still gate independently.
+    gaps = [g for g in data.get("missing_critical_requirements",[])
+            if g.strip().casefold()!=r["name"].strip().casefold()]
+    data["missing_critical_requirements"] = gaps
+    data.pop("cv_report",None)
+    data.update(assessment(data))
+    data["missing_keywords"] = data["blockers"]
+    db.execute("UPDATE jobs SET llm_rationale_json=? WHERE id=?",(json.dumps(data),job_id))
+    return {"decision":data["decision"]}
+

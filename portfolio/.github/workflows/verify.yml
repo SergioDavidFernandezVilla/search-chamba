@@ -1,0 +1,28 @@
+name: Verify portfolio
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: python -m pip install -r requirements.txt coverage
+      - run: python -m coverage run --source=backend -m unittest discover -s tests
+      - run: python -m coverage report -m
+      - run: node --test tests/*.test.mjs
+      - run: docker compose build
+      - run: |
+          docker compose up -d
+          curl -fsS --retry 15 --retry-connrefused http://127.0.0.1:8000/api/learning
+          curl -fsS http://127.0.0.1:8000/ > /dev/null
+      - if: always()
+        run: docker compose down

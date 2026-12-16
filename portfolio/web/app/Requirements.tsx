@@ -1,0 +1,32 @@
+export const decisions:Record<string,string>={
+ clear:'Apta para preparar CV',review:'Revisión necesaria',blocked:'Con impedimentos',below:'Bajo el umbral'
+}
+const kinds:Record<string,string>={mandatory:'Obligatorio',preferred:'Deseable',contract:'Contractual',learnable:'Aprendible'}
+const statuses:Record<string,string>={met:'Con evidencia',equivalent:'Equivalente',missing:'Faltante',unknown:'Por verificar'}
+export type Assessment={
+ decision?:string; priority?:number|null; coverage?:number|null; threshold?:number; freshness?:number
+ blockers?:string[]; pending?:string[]
+ requirements?:{name:string; kind:string; status:string; quote:string; quote_verified?:boolean; explanation:string; evidence_ids:string[]}[]
+}
+
+export function Requirements({a}:{a:Assessment}){
+ if(!a.decision) return null
+ return <div className="requirements">
+  <h3>{decisions[a.decision]}{a.priority!=null&&' · Prioridad '+a.priority+'/100'}</h3>
+  <p>Cobertura técnica con evidencia · {a.coverage==null?'Sin datos':a.coverage+'%'}</p>
+  {!!a.blockers?.length&&<p className="flags">Impedimentos · {a.blockers.join(' · ')}</p>}
+  {!!a.pending?.length&&<p>Por verificar · {a.pending.join(' · ')}</p>}
+  {a.decision==='below'&&<p>Se requieren {a.threshold} puntos de afinidad.</p>}
+  <details><summary>Cómo se calcula la prioridad</summary>
+   <p>70% afinidad técnica, 20% requisitos técnicos respaldados y hasta 10 puntos por antigüedad (+{a.freshness}). Requiere al menos {a.threshold} de afinidad, ubicación confirmada o probable y ningún requisito crítico pendiente. No estima la probabilidad de contratación.</p>
+  </details>
+  {a.requirements?.map((r,i)=><article key={i}>
+   <small>{kinds[r.kind]} · {statuses[r.status]}</small>
+   <strong>{r.name}</strong>
+   {r.quote?<blockquote>“{r.quote}”</blockquote>:<p>Sin cita verificable en el anuncio.</p>}
+   <p>{r.explanation}</p>
+   {!!r.evidence_ids.length&&<small>Logros · {r.evidence_ids.join(', ')}</small>}
+  </article>)}
+ </div>
+}
+

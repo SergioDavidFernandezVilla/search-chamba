@@ -1,0 +1,33 @@
+personal:
+  first_name: ""
+  last_name: ""
+  email: ""
+  phone: ""
+  location: México
+links:
+  linkedin: ""
+  github: ""
+  portfolio: ""
+preferences:
+  country: MX
+  timezone: UTC-7
+  roles: [Full Stack Engineer, Backend Engineer, Automation Engineer]
+  stack: []
+skills: []
+experiences:
+  - id: exp_1
+    company: ""
+    role: ""
+    dates: ""
+    bullets:
+      - {id: exp_1_b1, text: "", verified: false}
+projects:
+  - id: proj_1
+    name: ""
+    url: ""
+    bullets:
+      - {id: proj_1_b1, text: "", verified: false}
+answers:
+  availability: ""
+  why_us: ""
+  languages: ""

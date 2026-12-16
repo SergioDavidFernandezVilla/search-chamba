@@ -1,0 +1,55 @@
+\documentclass[a4paper]{article}
+\setlength{\textwidth}{186mm}
+\setlength{\textheight}{273mm}
+\setlength{\oddsidemargin}{-13.4mm}
+\setlength{\topmargin}{-13.4mm}
+\setlength{\headheight}{0pt}
+\setlength{\headsep}{0pt}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\ifdefined\XeTeXversion
+\font\body="Arial" at 8.6pt
+\font\boldface="Arial Bold" at 9pt
+\font\heading="Arial Bold" at 16pt
+\else
+\usepackage[T1]{fontenc}
+\DeclareUnicodeCharacter{2192}{\ensuremath{\rightarrow}}
+\newcommand{\body}{\sffamily\fontsize{8.6}{10.3}\selectfont}
+\newcommand{\boldface}{\bfseries\fontsize{9}{11}\selectfont}
+\newcommand{\heading}{\bfseries\fontsize{16}{18}\selectfont}
+\fi
+\newcommand{\sectiontitle}[1]{\par\vskip5pt{\boldface #1}\par\vskip2pt\hrule\vskip3pt}
+\begin{document}
+\body\baselineskip=10.3pt\raggedright
+{\centering
+{\heading {{p.personal.first_name}} {{p.personal.last_name}} }\par\vskip5pt
+{\boldface {{p.personal.headline}} }\par
+{{p.personal.location}} ({{p.preferences.timezone}}, Remote) | {{p.personal.email}}\par
+{{p.links.github[8:]}} | {{p.links.linkedin[8:]}} | {{p.links.portfolio[8:]}}\par}
+\sectiontitle{Summary}
+{{p.summary}}\par
+\sectiontitle{Technical skills}
+{% for g in p.skills %}
+{\boldface {{g.category}}:} {{g.items|join(', ')}}\par
+{% endfor %}
+{% for group in [p.experiences,p.projects] %}
+{% if group %}
+\sectiontitle{ {{'Experience' if loop.first else 'Selected projects'}} }
+{% for b in group %}
+{% if not loop.first %}\vskip4pt{% endif %}
+{% if b.company is defined %}
+{\boldface {{b.role}} — {{b.company}} }\hfill {{b.dates}} | {{b.location}}\par
+{% else %}
+{\boldface {{b.name}} }\par
+{{b.stack}}\par
+{% endif %}
+{% for bullet in b.bullets if bullet.verified %}
+\hangindent=10pt\noindent\makebox[10pt][l]{•}{{bullet.text}}\par
+{% endfor %}
+{% endfor %}
+{% endif %}
+{% endfor %}
+\sectiontitle{Education}
+{{p.education}}
+\par\vskip3pt{\boldface Languages:} {{p.answers.languages}}
+\end{document}
