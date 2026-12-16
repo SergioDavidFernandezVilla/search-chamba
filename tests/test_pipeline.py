@@ -130,7 +130,7 @@ class Pipeline(unittest.IsolatedAsyncioTestCase):
     @unittest.skipUnless(HAS_LATEX, "LaTeX compiler required")
     def test_trim(self):
         bullet = self.profile.experiences[1].bullets[0]
-        bullet.text *= 50
+        bullet.text = (bullet.text + " ") * 120
         path = self.folder / "trim.pdf"
         ids = compile_cv(self.profile, path)
         self.assertNotIn(bullet.id, ids)
