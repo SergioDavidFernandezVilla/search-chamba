@@ -180,5 +180,6 @@ class LocalTests(unittest.TestCase):
                     self.assertTrue((await client.get("/applications")).json()[0]["archived"])
                     self.assertEqual((await client.get("/jobs/1/pdf")).status_code,404)
             with patch.dict(sys.modules,stubs):
+                sys.modules.pop("backend.api",None)
                 from backend.api import app
                 asyncio.run(check(app))

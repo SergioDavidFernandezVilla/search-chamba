@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,6 +15,8 @@ from backend.profile import load_profile, escape
 from backend.pipeline.__main__ import process
 from backend.pipeline.scoring import reject, Score
 from backend.pipeline.tailor import Plan, select, compile_cv
+
+HAS_LATEX = any(shutil.which(c) for c in ("tectonic", "xelatex", "pdflatex"))
 
 
 class Pipeline(unittest.IsolatedAsyncioTestCase):
@@ -99,6 +102,7 @@ class Pipeline(unittest.IsolatedAsyncioTestCase):
                 compile_cv(self.profile, self.folder / "too-long.pdf")
             self.assertEqual(compiler.call_count, 3)
 
+    @unittest.skipUnless(HAS_LATEX, "LaTeX compiler required")
     async def test_full(self):
         self.assertEqual(await self.execute(), "ready_for_review")
         ids, path = self.db.execute("SELECT selected_bullets_json,resume_pdf_path FROM applications").fetchone()
@@ -106,17 +110,24 @@ class Pipeline(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(PdfReader(path).pages), 1)
         self.assertEqual(self.calls, ["Score","Plan"])
 
+    @unittest.skipUnless(HAS_LATEX, "LaTeX compiler required")
     async def test_short(self):
-        self.plan.update(projects=["proj_guard"], experiences=["exp_loveshaders"],
-            bullets=["proj_guard_b2","exp_loveshaders_b1"], skills=["PostgreSQL 16/17"])
+        kept_proj, omitted_proj = self.profile.projects[0], self.profile.projects[1]
+        kept_exp = self.profile.experiences[0]
+        kept_bullets = [next(b.id for b in kept_proj.bullets if b.verified),
+                        next(b.id for b in kept_exp.bullets if b.verified)]
+        kept_skill = self.profile.skills[0].items[0]
+        self.plan.update(projects=[kept_proj.id], experiences=[kept_exp.id],
+            bullets=kept_bullets, skills=[kept_skill])
         await self.execute()
         reader = PdfReader(self.folder / "1.pdf")
         self.assertEqual(len(reader.pages), 1)
         text = reader.pages[0].extract_text()
-        self.assertIn("webhook-guard", text)
-        self.assertNotIn("virtualSandbox", text)
+        self.assertIn(kept_proj.name, text)
+        self.assertNotIn(omitted_proj.name, text)
         self.assertNotIn("Draft", text)
 
+    @unittest.skipUnless(HAS_LATEX, "LaTeX compiler required")
     def test_trim(self):
         bullet = self.profile.experiences[1].bullets[0]
         bullet.text *= 50
@@ -124,5 +135,3 @@ class Pipeline(unittest.IsolatedAsyncioTestCase):
         ids = compile_cv(self.profile, path)
         self.assertNotIn(bullet.id, ids)
         self.assertEqual(len(PdfReader(path).pages), 1)
-
-
