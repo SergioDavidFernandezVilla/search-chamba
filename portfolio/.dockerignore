@@ -1,0 +1,16 @@
+**
+!Dockerfile
+!requirements.txt
+!backend/
+!backend/*.py
+!backend/schema.sql
+!backend/pipeline/
+!backend/pipeline/assessment.py
+!web/
+!web/app/
+!web/app/*.ts
+!web/app/*.tsx
+!web/app/style.css
+!web/package*.json
+!web/tsconfig.json
+!web/*.config.mjs

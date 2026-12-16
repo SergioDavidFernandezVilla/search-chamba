@@ -1,0 +1,179 @@
+import html
+import json
+import re
+from collections import defaultdict
+from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit
+
+import yaml
+from backend.settings import ROOT, settings
+from .geo_prefilter import GEO, incompatible, target
+
+BLOCKLIST = ROOT / "config/blocklist.example.yaml"
+GHOST = {"talent_pool","ai_training_gig","ghost_job_suspected","repost_loop","custom_blocked"}
+
+
+def clean(text):
+    return " ".join(re.sub("<[^>]+>", " ", html.unescape(text or "")).split())
+
+
+def norm(text):
+    return re.sub(r"[\W_]+"," ",clean(text).casefold()).strip()
+
+
+def rules():
+    return yaml.safe_load(BLOCKLIST.read_text(encoding="utf8"))
+
+
+def blocked(job, policy=None):
+    policy = policy if policy is not None else rules()
+    name = norm(job.get("company_name") or job.get("company") or job.get("name"))
+    token = norm(job.get("board_token"))
+    host = (job.get("domain") or urlsplit(job.get("url","")).hostname or "").lower().strip(".")
+    for reason, group in policy.items():
+        if any(name == norm(x) for x in group["company_name"]) or any(
+                token == norm(x) for x in group["board_token"]) or any(
+                host == x or host.endswith("."+x) for x in group["domain"]):
+            return reason
+        cond=group.get("conditional")
+        if cond and (name==norm(cond["company_name"]) or token in (norm(cond["board_token"]),"quasar")
+                     or host==cond["domain"] or host.endswith("."+cond["domain"])):
+            if any(norm(x) in norm(job.get("title")) for x in cond["roles"]):
+                return reason
+
+
+def dates(job):
+    for key in ("created_at","published_at"):
+        value=job.get(key)
+        if value:
+            dt=datetime.fromisoformat(value) if isinstance(value,str) else value
+            yield dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+
+
+def reject(job, profile=None, *, policy=None, now=None, geo=True):
+    reason=blocked(job,policy)
+    if reason:
+        return reason
+    now=now or datetime.now(UTC)
+    waived=job.get("_waived",())
+    title=job["title"]
+    text=clean(" ".join(job.get(k) or "" for k in ("title","location","description")))
+    if "talent_pool" not in waived and re.search(r"\b(talent pool|general application|future opportunities|don['’]t see your role|join our talent network|always hiring|pipeline role|expression of interest)\b",text,re.I):
+        return "talent_pool"
+    if "ai_training_gig" not in waived and re.search(r"\bAI Data\b",title,re.I) and re.search(r"judge the AI.s work",text,re.I):
+        return "ai_training_gig"
+    if "ai_training_gig" not in waived and re.search(r"\b(ai trainer|llm trainer|coding specialist for ai training|rlhf|prompt evaluator|freelance ai|data annotation)\b",text,re.I):
+        return "ai_training_gig"
+    if "ghost_job_suspected" not in waived and any(dt<now-timedelta(days=30) for dt in dates(job)):
+        return "ghost_job_suspected"
+    if "unrelated_role" not in waived and re.search(r"\b(account executive|account manager|recruiter|talent acquisition|human resources|hr|legal|sales|marketing|finance|financial analyst|accountant|counsel|business development|customer success|talent sourcer|payroll|copywriter|office manager|manual qa|qa manual|manual tester|manual testing)\b",title,re.I) and not re.search(
+            r"\b(software|backend|platform|full.stack|automation|api|data) (engineer|developer)",title,re.I):
+        return "unrelated_role"
+    if "unrelated_role" not in waived and re.search(r"\b(designer|ux researcher|ux design|ui design|ios|android|native mobile)\b",title,re.I) and not re.search(
+            r"\b(web|backend|full.stack|design engineer|platform)\b",title,re.I):
+        return "unrelated_role"
+    if "unrelated_role" not in waived and not target(title):
+        return "unrelated_role"
+    if geo and (incompatible(job.get("location"),clean(job.get("description"))) or incompatible("",title)):
+        return GEO
+
+
+def rank(job):
+    loc=norm(job.get("location"))
+    for i,pattern in enumerate((r"m[eé]xico|mx",r"latam|latin america|am[eé]rica latina",r"americas",r"global|worldwide|anywhere")):
+        if re.search(r"\b("+pattern+r")\b",loc):
+            return i
+    return 4 if loc=="remote" else 5
+
+
+def classify(rows, now=None, policy=None, geo=True):
+    now=now or datetime.now(UTC)
+    policy=rules() if policy is None else policy
+    groups=defaultdict(list)
+    reasons={}
+    loops=defaultdict(list)
+    duplicates={}
+    for j in rows:
+        key=j["id"]
+        reason=reject(j,policy=policy,now=now,geo=geo)
+        if reason:
+            reasons[key]=reason
+        if j.get("_paused"):
+            continue
+        # Preserve punctuation in technical terms (C++, C#).
+        description=clean(j["description"]).casefold()
+        groups[j["company_id"],description or key].append(j)
+    for group in groups.values():
+        if len({norm(j["location"]) for j in group})>1:
+            best=min(group,key=lambda j:(rank(j),j["id"]))
+            for j in group:
+                if j!=best:
+                    duplicates[j["id"]]=best["id"]
+        for j in group:
+            dt=min(dates(j),default=None)
+            if j["id"] not in duplicates and dt and now-timedelta(days=45)<=dt<=now:
+                loops[j["company_id"],norm(j["title"])].append(j["id"])
+    for ids in loops.values():
+        if len(ids)>2:
+            for key in ids:
+                reasons.setdefault(key,"repost_loop")
+    return reasons,duplicates
+
+
+def consultancy_rank(job):
+    secondary=re.search(r"\b(support|soporte|SAP|business developer|QA)\b",job["title"],re.I)
+    return (bool(secondary),rank(job))
+
+
+def decisions(rows,*,geo=True):
+    reasons,duplicates=classify(rows,geo=geo)
+    consultants={b["name"].casefold() for b in yaml.safe_load(settings.companies_config_path.read_text(encoding="utf8"))
+                 if b.get("category")=="vetted_consultancy"}
+    slots=defaultdict(int)
+    for j in sorted(sorted(rows,key=lambda r:r["published_at"] or "",reverse=True),key=consultancy_rank):
+        name=j["company"].casefold()
+        if not j.get("_paused") and name in consultants and j["id"] not in reasons and j["id"] not in duplicates and j["status"] not in ("submitted","skipped"):
+            slots[name]+=1
+            if slots[name]>3:
+                reasons[j["id"]]="consultancy_limit"
+    return reasons,duplicates
+
+
+def prepare(db,reset=False,*,metrics=None):
+    cursor=db.execute("""SELECT j.*,c.name company,c.board_token,c.active,
+                         coalesce(v.state<>'active',0) AS _paused FROM jobs j
+                         LEFT JOIN vacancy_checks v ON v.job_id=j.id
+                         JOIN companies c ON j.company_id=c.id""")
+    rows=[dict(zip([col[0] for col in cursor.description],r)) for r in cursor]
+    exemptions=defaultdict(set)
+    for key,digest,reason in db.execute("SELECT job_id,content_hash,reason FROM filter_exceptions"):
+        exemptions[key,digest].add(reason)
+    for j in rows:
+        j["_waived"]=exemptions[j["id"],j["content_hash"]]
+    reasons,duplicates=decisions(rows)
+    for j in rows:
+        if reasons.get(j["id"]) in ("consultancy_limit","repost_loop") and reasons[j["id"]] in j["_waived"]:
+            reasons.pop(j["id"])
+    if metrics is not None:
+        baseline,_=decisions(rows,geo=False)
+        pending={j["id"] for j in rows if j["status"]=="new" and j["active"] and j["id"] not in duplicates}
+        pending.difference_update(j["duplicate_of"] for j in rows if j["status"]=="submitted")
+        metrics["geo_rejected"]=sum(reasons.get(i)==GEO for i in pending)
+        metrics["calls_saved"]=sum(i not in baseline for i in pending)-sum(i not in reasons for i in pending)
+    with db:
+        for j in rows:
+            key=j["id"]
+            parent=duplicates.get(key)
+            if j["status"] in ("submitted","skipped"):
+                continue
+            if parent!=j["duplicate_of"]:
+                db.execute("UPDATE jobs SET duplicate_of=? WHERE id=?",(parent,key))
+            reason=reasons.get(key) or ("duplicate_location" if parent else None)
+            if reason or reset or j["duplicate_of"] or j["status"]=="rejected_filter":
+                db.execute("""UPDATE jobs SET status=?,match_score=NULL,remote_eligible=NULL,
+                    llm_rationale_json=? WHERE id=? AND status NOT IN ('submitted','skipped')""",("rejected_filter" if reason else "new",
+                    json.dumps({"summary":reason,"reason":reason}) if reason else None,key))
+    return rows,reasons,duplicates
+
+
+

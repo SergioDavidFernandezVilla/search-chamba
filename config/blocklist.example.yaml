@@ -1,0 +1,19 @@
+# Fictional examples. Replace or clear these entries in your private copy.
+talent_pool:
+  company_name: [Example Orbit]
+  board_token: [exampleorbit]
+  domain: [orbit.example]
+ai_training_gig:
+  company_name: []
+  board_token: []
+  domain: []
+  conditional:
+    company_name: Example Quasar
+    board_token: examplequasar
+    board_aliases: [quasar]
+    domain: quasar.example
+    roles: [AI Trainer, Contributor]
+custom_blocked:
+  company_name: []
+  board_token: []
+  domain: []
