@@ -87,6 +87,7 @@ class Projects(unittest.IsolatedAsyncioTestCase):
 
     async def test_api(self):
         with patch.dict(sys.modules,isolated(self.root)):
+            sys.modules.pop("backend.api",None)
             from backend.api import app
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
                                          base_url="http://testserver") as client:

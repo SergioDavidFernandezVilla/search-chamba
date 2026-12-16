@@ -44,7 +44,7 @@ class DeepSeek(unittest.IsolatedAsyncioTestCase):
 
     async def call(self, schema=Score):
         async with httpx.AsyncClient(transport=httpx.MockTransport(self.reply)) as client:
-            return await ask(client, schema, "Test", {}, self.profile)
+            return await ask(client, schema, "Test", {}, self.profile, [] if schema is Plan else None)
 
     async def test_efforts(self):
         await self.call()
@@ -85,4 +85,3 @@ class DeepSeek(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("mock-key", repr(Settings()))
         with self.assertRaises(ValidationError):
             Settings(llm_reasoning_effort_scoring="medium")
-

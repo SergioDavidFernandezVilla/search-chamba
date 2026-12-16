@@ -1,0 +1,43 @@
+services:
+  api:
+    build:
+      context: .
+      target: api
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_PATH: ${DATABASE_PATH:-data/jobs.db}
+      MASTER_PROFILE_PATH: ${MASTER_PROFILE_PATH:-config/master_profile.example.yaml}
+      COMPANIES_CONFIG_PATH: ${COMPANIES_CONFIG_PATH:-config/companies.yaml}
+      RESUMES_OUTPUT_DIR: ${RESUMES_OUTPUT_DIR:-artifacts/resumes}
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./data:/app/data
+      - ./artifacts:/app/artifacts
+      - ./config:/app/config:ro
+
+  web:
+    build:
+      context: .
+      target: web
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://127.0.0.1:8000}
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:3000:3000"
+    read_only: true
+    tmpfs:
+      - /tmp
+
+  demo:
+    profiles: ["demo"]
+    build:
+      context: ./portfolio
+    ports:
+      - "127.0.0.1:8000:8000"
+    read_only: true
+    tmpfs:
+      - /tmp

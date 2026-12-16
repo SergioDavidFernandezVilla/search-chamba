@@ -1,5 +1,11 @@
 # Search Chamba
 
+[![CI](https://github.com/SergioDavidFernandezVilla/search-chamba/actions/workflows/ci.yml/badge.svg)](https://github.com/SergioDavidFernandezVilla/search-chamba/actions/workflows/ci.yml)
+![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white)
+![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?logo=next.js&logoColor=white)
+![SQLite WAL](https://img.shields.io/badge/SQLite-WAL-003B57?logo=sqlite&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
+
 **A local, human-in-the-loop job search intelligence platform that separates technical fit from real eligibility, grounds every claim in verified evidence, and automates tailoring without ever auto-applying.**
 
 [![Watch the 15-second walkthrough](portfolio/docs/dashboard.png)](portfolio/docs/walkthrough.webm)
@@ -109,7 +115,7 @@ flowchart TD
 | **AI & Document Engine** | DeepSeek / OpenAI-compatible Chat Completions (structured JSON), Jinja2, LaTeX (Tectonic / pdfLaTeX), `pypdf` |
 | **Browser Automation** | Playwright (Chromium persistent context for HITL form inspection & prefill) |
 | **Frontend** | Next.js 16 (App Router), React 19, TypeScript 5.9, Tailwind CSS 4, Lucide Icons |
-| **Testing & Packaging** | Python `unittest` (126 tests), Node.js test runner (24 tests), Docker Compose, GitHub Actions CI |
+| **Testing & Packaging** | Python `unittest` (126 tests), Node.js test runner (24 tests), Ruff, Gitleaks, Docker Compose, GitHub Actions CI, Dependabot |
 
 ---
 
@@ -117,18 +123,32 @@ flowchart TD
 
 ### Option 1 · Try the Standalone Portfolio Demo (Zero Credentials)
 
-The [`portfolio/`](portfolio/README.md) directory ships a self-contained, zero-secret edition seeded with **7 synthetic jobs and 36 fictional applications** in an in-memory SQLite database.
+Run the self-contained demo directly from the repository root. It seeds **7 synthetic jobs and 36 fictional applications** in an in-memory SQLite database—no API keys or personal profile required:
 
 ```bash
-cd portfolio
-docker compose up --build
+docker compose --profile demo up --build
 ```
 
 Open **`http://127.0.0.1:8000`** for the dashboard or **`http://127.0.0.1:8000/docs`** for the OpenAPI reference. Restarting the container resets the in-memory state.
 
 ---
 
-### Option 2 · Run the Full Local Application
+### Option 2 · Run the Full Stack with Docker Compose
+
+To run both the **FastAPI + LaTeX backend (`:8000`)** and **Next.js workspace (`:3000`)** in containers backed by local volumes (`./data`, `./artifacts`, `./config`):
+
+```bash
+cp .env.example .env
+cp config/master_profile.example.yaml config/master_profile.yaml
+# Edit .env and config/master_profile.yaml locally (git-ignored & docker-ignored)
+docker compose up --build
+```
+
+Open **`http://127.0.0.1:3000`** in your browser. *(Note: Playwright visible-browser autofill runs best via Option 3 on the host OS or WSLg.)*
+
+---
+
+### Option 3 · Run Natively (Full CLI + Playwright HITL Autofill)
 
 **Prerequisites:** Python 3.12+, Node.js 24+, Tectonic (or pdfLaTeX), and an OpenAI-compatible LLM API key (configured for DeepSeek by default).
 
@@ -195,6 +215,9 @@ python portfolio/benchmark.py
 
 ```text
 search-chamba/
+├── .github/
+│   ├── workflows/ci.yml       # Gitleaks secret scan, Ruff, Python/LaTeX/Playwright/Node tests & Docker smoke test
+│   └── dependabot.yml         # Automated weekly updates for pip, npm, and GitHub Actions
 ├── backend/
 │   ├── api.py                 # 40-endpoint FastAPI server (loopback only, X-Chamba header)
 │   ├── schema.sql             # 17 SQLite WAL tables & 4 immutability/audit triggers
@@ -204,9 +227,12 @@ search-chamba/
 │   ├── autofill/              # Playwright HITL form mapper & prefill runner (never submits)
 │   └── tracking.py / ...      # Optimistic-locked tracking, networking CRM, conversions & learning
 ├── web/app/                   # Next.js 16 + TypeScript + Tailwind 4 local dashboard (6 views)
-├── config/                    # 200 public ATS boards, blocklists & example profile template
-├── tests/                     # 126 Python tests + 24 Node.js tests
-├── portfolio/                 # Self-contained Docker demo with synthetic data, docs & CI
+├── config/                    # 200 public ATS boards, blocklists & validated example profile template
+├── tests/                     # 126 isolated Python tests + 24 Node.js tests
+├── portfolio/                 # Self-contained synthetic demo edition, architecture docs & benchmark
+├── Dockerfile                 # Multi-target build (FastAPI + TeX Live API & Next.js Web UI)
+├── compose.yaml               # Root Docker Compose (full stack + `--profile demo`)
+├── pyproject.toml             # Python project metadata, Ruff lint rules & coverage config
 ├── DESIGN.md                  # "Cola de revisión" design system tokens & accessibility rules
 └── PRODUCT.md                 # Product scope, constraints & principles
 ```

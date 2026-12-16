@@ -102,6 +102,7 @@ class Preflight(unittest.IsolatedAsyncioTestCase):
         fake["backend.autofill.runner"].trusted=lambda *_:True
         fake["backend.pipeline.scoring"]=type("Score",(),{"band":staticmethod(lambda _: "priority")})
         with patch.dict(sys.modules,fake):
+            sys.modules.pop("backend.api",None)
             from backend.api import app
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
                     headers={"X-Chamba":"1"},base_url="http://testserver/jobs/1/") as client:

@@ -64,6 +64,7 @@ class Integration(unittest.IsolatedAsyncioTestCase):
         fake=isolated(self.root)
         fake["backend.pipeline.scoring"]=type("Score",(),{"band":staticmethod(lambda _: "priority")})
         with patch.dict(sys.modules,fake):
+            sys.modules.pop("backend.api",None)
             from backend.api import app
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
                                          base_url="http://testserver") as client:

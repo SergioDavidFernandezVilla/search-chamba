@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -22,7 +23,8 @@ class Autofill(unittest.IsolatedAsyncioTestCase):
             writer.add_blank_page(width=100,height=100)
             writer.write(pdf)
             async with async_playwright() as pw:
-                browser = await pw.chromium.launch_persistent_context(temp,headless=False,offline=True)
+                args = ["--headless=new"] if os.getenv("CI") else []
+                browser = await pw.chromium.launch_persistent_context(temp,headless=False,args=args,offline=True)
                 for ats, names in [
                     ("greenhouse",'<input id="first_name"><input id="last_name">'),
                     ("lever",'<input name="name">'),

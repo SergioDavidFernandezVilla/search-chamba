@@ -1,33 +1,129 @@
+tracks:
+  ai_systems:
+    - Production LLM pipelines, structured outputs, and deterministic evaluation gates
+  backend_fullstack:
+    - Distributed APIs, relational data integrity, and typed web applications
+  graphics_gpu:
+    - Real-time rendering pipelines, shader optimization, and frame-time profiling
+
+languages:
+  en: Professional working proficiency
+  es: Native
+
+do_not_claim:
+  - PhD degree
+  - Security clearance
+
 personal:
-  first_name: ""
-  last_name: ""
-  email: ""
-  phone: ""
-  location: México
+  first_name: Alex
+  last_name: Rivera
+  headline: Software Engineer
+  email: alex.rivera@example.org
+  phone: "+52 55 0000 0000"
+  location: Mexico
+
 links:
-  linkedin: ""
-  github: ""
-  portfolio: ""
+  linkedin: https://linkedin.com/in/alex-rivera-example
+  github: https://github.com/alex-rivera-example
+  portfolio: https://alex-rivera.example.org
+
 preferences:
   country: MX
-  timezone: UTC-7
-  roles: [Full Stack Engineer, Backend Engineer, Automation Engineer]
-  stack: []
-skills: []
+  timezone: UTC-6
+  roles:
+    - Backend Engineer
+    - Full Stack Engineer
+    - AI Engineer
+    - Platform Engineer
+  stack:
+    - Python
+    - Go
+    - TypeScript
+    - PostgreSQL
+
+summary: >-
+  Software engineer building reliable backend services, typed web interfaces,
+  and deterministic evaluation pipelines for remote product teams.
+
+skills:
+  - category: Languages
+    items: [Python, Go, TypeScript, SQL, C++]
+  - category: Backend & Data
+    items: [FastAPI, PostgreSQL, SQLite, Redis, Docker]
+  - category: Cloud & Web
+    items: [AWS, Linux, Next.js, React, Playwright]
+
 experiences:
-  - id: exp_1
-    company: ""
-    role: ""
-    dates: ""
+  - id: exp_acme
+    priority: 5
+    tags: [backend, python, postgresql, api]
+    company: Acme Cloud
+    role: Backend Engineer
+    dates: 2023 -- Present
+    location: Remote
     bullets:
-      - {id: exp_1_b1, text: "", verified: false}
+      - id: exp_acme_b1
+        priority: 5
+        tags: [backend, python, postgresql]
+        verified: true
+        text: Designed transactional FastAPI services over PostgreSQL and SQLite, reducing p95 query latency by 35%.
+      - id: exp_acme_b2
+        priority: 4
+        tags: [api, reliability]
+        verified: true
+        text: Implemented optimistic concurrency checks and idempotent ingestion workers processing 10,000 daily events.
+  - id: exp_nimbus
+    priority: 3
+    tags: [fullstack, typescript, react]
+    company: Nimbus Studio
+    role: Full Stack Developer
+    dates: 2021 -- 2023
+    location: Remote
+    bullets:
+      - id: exp_nimbus_b1
+        priority: 3
+        tags: [typescript, react]
+        verified: true
+        text: Built Next.js and TypeScript internal review dashboards used by 25 engineering reviewers.
+
 projects:
-  - id: proj_1
-    name: ""
-    url: ""
+  - id: proj_gateway
+    priority: 5
+    tags: [go, security, webhooks]
+    name: event-gateway
+    url: https://github.com/alex-rivera-example/event-gateway
+    stack: Go, PostgreSQL, Docker
     bullets:
-      - {id: proj_1_b1, text: "", verified: false}
+      - id: proj_gateway_b1
+        priority: 5
+        tags: [go, webhooks]
+        verified: true
+        text: Built an HMAC-verified webhook ingestion gateway in Go with replay protection and dead-letter queues.
+      - id: proj_gateway_b2
+        priority: 4
+        tags: [postgresql, testing]
+        verified: true
+        text: Added deterministic integration suites covering 40 failure modes across PostgreSQL transactions.
+  - id: proj_sandbox
+    priority: 3
+    tags: [ai, evaluation, python]
+    name: eval-sandbox
+    url: https://github.com/alex-rivera-example/eval-sandbox
+    stack: Python, Pydantic, SQLite
+    bullets:
+      - id: proj_sandbox_b1
+        priority: 3
+        tags: [ai, evaluation]
+        verified: true
+        text: Created a local schema-validation harness auditing structured LLM outputs against verified fixtures.
+
+education: B.S. in Computer Science — National Institute of Technology
+
 answers:
-  availability: ""
-  why_us: ""
-  languages: ""
+  availability: 2 weeks notice
+  why_us: Interested in high-ownership remote engineering teams building reliable systems.
+  languages: Spanish (Native), English (Professional)
+
+common_answers:
+  remote_experience: 4+ years collaborating asynchronously across Americas timezones.
+  work_authorization: Authorized to work remotely from Mexico as an independent contractor or via EOR.

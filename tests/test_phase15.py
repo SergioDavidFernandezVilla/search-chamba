@@ -105,6 +105,7 @@ class Routes(unittest.IsolatedAsyncioTestCase):
             seed(db)
             db.close()
             with patch.dict(sys.modules,isolated(path)):
+                sys.modules.pop("backend.api",None)
                 from backend.api import app
                 async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
                         base_url="http://testserver") as client:
