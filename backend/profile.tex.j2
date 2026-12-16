@@ -13,6 +13,9 @@
 \font\heading="Arial Bold" at 16pt
 \else
 \usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\input{glyphtounicode}
+\pdfgentounicode=1
 \DeclareUnicodeCharacter{2192}{\ensuremath{\rightarrow}}
 \newcommand{\body}{\sffamily\fontsize{8.6}{10.3}\selectfont}
 \newcommand{\boldface}{\bfseries\fontsize{9}{11}\selectfont}

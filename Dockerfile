@@ -11,6 +11,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN apt-get update && apt-get install -y --no-install-recommends \
         texlive-latex-base \
         texlive-fonts-recommended \
+        lmodern \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
