@@ -53,9 +53,10 @@ skills:
   - category: Cloud & Web
     items: [AWS, Linux, Next.js, React, Playwright]
 
+# priority: 1 (highest, kept) .. 5 (lowest, trimmed first when fitting to 1 page)
 experiences:
   - id: exp_acme
-    priority: 5
+    priority: 1
     tags: [backend, python, postgresql, api]
     company: Acme Cloud
     role: Backend Engineer
@@ -63,17 +64,17 @@ experiences:
     location: Remote
     bullets:
       - id: exp_acme_b1
-        priority: 5
+        priority: 1
         tags: [backend, python, postgresql]
         verified: true
         text: Designed transactional FastAPI services over PostgreSQL and SQLite, reducing p95 query latency by 35%.
       - id: exp_acme_b2
-        priority: 4
+        priority: 2
         tags: [api, reliability]
         verified: true
         text: Implemented optimistic concurrency checks and idempotent ingestion workers processing 10,000 daily events.
   - id: exp_nimbus
-    priority: 3
+    priority: 4
     tags: [fullstack, typescript, react]
     company: Nimbus Studio
     role: Full Stack Developer
@@ -81,26 +82,26 @@ experiences:
     location: Remote
     bullets:
       - id: exp_nimbus_b1
-        priority: 3
+        priority: 5
         tags: [typescript, react]
         verified: true
         text: Built Next.js and TypeScript internal review dashboards used by 25 engineering reviewers.
 
 projects:
   - id: proj_gateway
-    priority: 5
+    priority: 1
     tags: [go, security, webhooks]
     name: event-gateway
     url: https://github.com/alex-rivera-example/event-gateway
     stack: Go, PostgreSQL, Docker
     bullets:
       - id: proj_gateway_b1
-        priority: 5
+        priority: 1
         tags: [go, webhooks]
         verified: true
         text: Built an HMAC-verified webhook ingestion gateway in Go with replay protection and dead-letter queues.
       - id: proj_gateway_b2
-        priority: 4
+        priority: 2
         tags: [postgresql, testing]
         verified: true
         text: Added deterministic integration suites covering 40 failure modes across PostgreSQL transactions.
