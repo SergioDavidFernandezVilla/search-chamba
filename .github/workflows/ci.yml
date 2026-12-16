@@ -48,7 +48,7 @@ jobs:
       - name: Install LaTeX compiler for PDF tests
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends texlive-latex-base texlive-fonts-recommended
+          sudo apt-get install -y --no-install-recommends texlive-latex-base texlive-fonts-recommended lmodern
 
       - name: Install Python dependencies & Playwright Chromium
         run: |
@@ -104,7 +104,7 @@ jobs:
       - name: Build & smoke-test demo container from root Compose
         run: |
           docker compose --profile demo up -d --build demo
-          curl -fsS --retry 15 --retry-connrefused http://127.0.0.1:8000/api/learning > /dev/null
+          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:8000/api/learning > /dev/null
           curl -fsS http://127.0.0.1:8000/ > /dev/null
 
       - name: Build full-stack API & Web images
