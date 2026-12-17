@@ -17,6 +17,14 @@
   "scripts": {
     "dev": "next dev -H 127.0.0.1",
     "build": "next build --webpack",
-    "start": "next start -H 127.0.0.1"
+    "start": "next start -H 127.0.0.1",
+    "lint": "eslint app",
+    "format": "prettier --write \"app/{Calibration,Insights,Requirements,ApplicationDocuments,Companies,CVVersions,Navigation,QueueRows,api,jobTypes,page,useScreenJobs,workspace,FormAnswers,ProfileEditor,Positioning}.{ts,tsx}\" eslint.config.mjs",
+    "format:check": "prettier --check \"app/{Calibration,Insights,Requirements,ApplicationDocuments,Companies,CVVersions,Navigation,QueueRows,api,jobTypes,page,useScreenJobs,workspace,FormAnswers,ProfileEditor,Positioning}.{ts,tsx}\" eslint.config.mjs"
+  },
+  "devDependencies": {
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3",
+    "typescript-eslint": "^8.76.0"
   }
 }

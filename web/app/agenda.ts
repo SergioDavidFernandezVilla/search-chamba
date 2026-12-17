@@ -8,7 +8,7 @@ export type Strategy={
 export type DailyJob={
   id:number; title:string; company:string; status:string; availability?:string; ats?:string
   published_at:string|null; first_seen_at:string; match_score:number|null
-  analysis:{track?:string; decision?:string; priority?:number|null; pending?:string[]; cv_report?:{errors:string[]};strategy?:Strategy}
+  analysis:{visible_floor?:number; review_floor?:number; track?:string; decision?:string; priority?:number|null; pending?:string[]; cv_report?:{errors:string[]};strategy?:Strategy}
 }
 
 export const localDay=(date:Date)=>new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,10)
@@ -33,6 +33,7 @@ export function queue(jobs:DailyJob[],now:Date){
     const stamp=known?published:Date.parse(job.first_seen_at)
     const hours=(now.getTime()-stamp)/3600000
     const recent=hours>=0&&hours<24
+    if(job.match_score!=null&&job.match_score<(a.visible_floor??0))return []
     const failed=!!a.cv_report?.errors?.length
     let category:keyof typeof groups='waiting'
     let reason='Pendiente de evaluación'
@@ -46,8 +47,8 @@ export function queue(jobs:DailyJob[],now:Date){
       category='review'
       reason=a.strategy.reason
     }else if(a.decision==='below'){
-      if((job.match_score??0)<55) return []
-      category='growth'
+      if((job.match_score??0)<(a.visible_floor??55)) return []
+      category=(job.match_score??0)>=(a.review_floor??101)?'review':'growth'
       reason='Por debajo del umbral de preparación'
     }else if(a.decision==='clear'){
       if(job.status==='ready_for_review'){
@@ -71,7 +72,9 @@ export function agenda(apps:Application[],now:Date){
   return apps.flatMap(app=>{
     const last=app.events[0]
     if(['hired','withdrawn','rejected'].includes(last?.stage)) return []
-    const suggested=!last&&localDay(new Date(app.submitted_at))<=offsetDay(now,-7)
+    const idle=last?.recorded_at||app.submitted_at
+    const suggested=(!last||(!last.next_action&&['reply','positive','screen','technical','final','silent'].includes(last.stage)
+      && !['Sugerencia descartada','Acción completada'].includes(last.note)))&&localDay(new Date(idle))<=offsetDay(now,-7)
     if(!last?.next_action&&!suggested) return []
     const due=last?.due||''
     const group=suggested?'suggested':!due?'undated':due<today?'late':due===today?'today':due<=week?'upcoming':'later'

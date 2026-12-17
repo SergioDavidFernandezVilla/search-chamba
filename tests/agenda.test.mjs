@@ -74,3 +74,12 @@ test('La selección de proyectos obsoleta pasa a revisión',()=>{
  assert.equal(item.category,'review')
  assert.equal(item.reason,'Revisar proyectos')
 })
+
+test('Sugerir seguimiento tras una entrevista sin próxima acción y respetar descartes',()=>{
+ const interview={id:10,stage:'screen',recorded_at:ago(192),note:'',next_action:''}
+ const a={id:1,events:[interview],submitted_at:ago(240)}
+ const [item]=agenda([a],now)
+ assert.equal(item.group,'suggested')
+ assert.equal(updateTask(item,null).stage,'screen')
+ assert.deepEqual(agenda([{...a,events:[{...interview,note:'Sugerencia descartada'}]}],now),[])
+})

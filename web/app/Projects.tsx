@@ -59,6 +59,7 @@ export function Projects({id,request,tracks,changed}:Props){
  const selected=ids.map(i=>data?.projects.find(p=>p.id===i)).filter((p):p is Item=>!!p)
  const dirty=data&&JSON.stringify(ids)!==JSON.stringify(data.ids)
  return <section className="projects">
+  {data&&!data.archived&&<Recommendations id={id} request={request}/>}
   <h3>Evidencia profesional</h3>
   <p role="status">{message}</p>
   <fieldset disabled={busy}>
@@ -98,3 +99,27 @@ export function Projects({id,request,tracks,changed}:Props){
  </section>
 }
 
+
+
+type Ranking={selected:string[];projects:{id:string;name:string;score:number;adds?:string[];text:string;bullet:string;matches:string[];
+ parts:Record<string,number>;hits:{name:string;mandatory:boolean;ids:string[]}[]}[]}
+const criteria:Record<string,string>={mandatory:'Obligatorios',stack:'Tecnologías',proof:'Evidencia',domain:'Área',impact:'Impacto',engineering:'Ingeniería',recent:'Actividad reciente'}
+function Recommendations({id,request}:Pick<Props,'id'|'request'>){
+ const [result,set]=useState<Ranking>(),[failed,fail]=useState(false)
+ useEffect(()=>{
+  let active=true
+  request('/jobs/'+id+'/recommendations','POST').then(r=>{if(active)set(r as unknown as Ranking)}).catch(()=>{if(active)fail(true)})
+  return ()=>{active=false}
+ },[id,request])
+ if(!result)return <p>{failed?'No se pudo consultar el perfil.':'Comparando proyectos…'}</p>
+ return <section className="recommendations">
+ <h3>Proyectos para el CV</h3>
+ <p>{result.selected.length?'Selección inicial por cobertura. El ajuste a una página puede cambiarla.':'Sin coincidencias suficientes para priorizar proyectos.'} La afinidad no confirma requisitos.</p>
+ {result.projects.map(p=><details key={p.id} open={!!p.adds}>
+ <summary>{p.adds?'✓ ':''}{p.name} · {p.score}/100</summary>
+ {p.adds&&<p><strong>Aporta</strong> · {p.adds.join(', ')}</p>}
+ <p>{p.text} · <code>{p.bullet}</code></p>
+ {p.hits.map((h,i)=><p key={i}>{h.mandatory?'Obligatorio · ':''}{h.name} · {h.ids.join(', ')||'Coincidencia sin evidencia vinculada'}</p>)}
+ <small>{Object.entries(p.parts).map(([k,v])=>criteria[k]+' '+v).join(' · ')}</small>
+ </details>)}</section>
+}

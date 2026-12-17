@@ -18,7 +18,7 @@ export function adjusted<T extends {job:DailyJob;category:string}>(rows:T[],grou
   const j=row.job, score=j.match_score
   const key=dimension==='track'?j.analysis.track:dimension==='ats'?j.ats:
    score==null?null:score>=85?'85–100':score>=75?'75–84':score>=60?'60–74':'0–59'
-  const base=(strategic&&row.category==='ready'?j.analysis.strategy?.priority:null)??j.analysis.priority
+  const base=(strategic&&j.analysis.priority!==null&&row.category==='ready'?j.analysis.strategy?.priority:null)??j.analysis.priority
   const delta=key&&row.category==='ready'&&j.status==='ready_for_review'&&j.analysis.decision==='clear'?deltas.get(key)??0:0
   const priority=base==null?null:Math.max(0,Math.min(100,base+delta))
   return {...row,base,priority,change:priority!=null&&base!=null?priority-base:0}

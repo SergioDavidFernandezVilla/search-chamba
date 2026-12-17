@@ -33,6 +33,21 @@ export default function Skills({jobs,tracks,openJob}:Props){
    </select>
    <label><input type="checkbox" checked={mandatory} onChange={e=>{requireOnly(e.target.checked);reset()}}/> Solo obligatorios</label>
   </div>
+  {gaps.length>0&&<section className="road">
+   <h2>Plan de aprendizaje · tres prioridades</h2>
+   <p>Ordenado por brechas obligatorias, faltantes y evidencia pendiente según tus filtros.</p>
+   {gaps.slice(0,3).map((skill,i)=>{
+    const evidence=skill.unknown>0&&skill.unknown>=skill.missing
+    const affected=skill.rows.find(r=>r.req.status===(evidence?'unknown':'missing'))
+    const gain=opportunities(cohort,new Set([skill.key]))
+    return <details key={skill.key}><summary>{i+1}. {evidence?'Demostrar':'Practicar'} {skill.name} · {skill.mandatory} obligatorias</summary>
+     {affected&&<blockquote>“{affected.req.quote}” · {affected.job.company}</blockquote>}
+     <p>{evidence?'Vincula un logro real con esta exigencia. Incluye tu aportación, una prueba y un resultado medible.':project(skill.key,track||affected?.job.analysis.track||'')}</p>
+     <p>{gain.length} vacantes podrían superar sus brechas con esta mejora según la simulación.</p>
+     <button onClick={()=>{pick(skill.key);search('');if(!plan.includes(skill.key))toggle(skill.key)}}>Añadir a la simulación</button>
+    </details>
+   })}
+  </section>}
   <section className="skill-summary">
    <div className="numbers">
     <div>Vacantes analizadas<strong>{cohort.length}</strong></div>
