@@ -17,12 +17,15 @@ from backend import vacancies
 
 
 def database(path=settings.database_path):
-    path.parent.mkdir(exist_ok=True)
+    from backend.migrations import migrate
+    path.parent.mkdir(exist_ok=True, parents=True)
     db = sqlite3.connect(path, timeout=15)
-    db.executescript((ROOT / "backend/schema.sql").read_text())
-    if "duplicate_of" not in {row[1] for row in db.execute("PRAGMA table_info(jobs)")}:
-        db.execute("ALTER TABLE jobs ADD COLUMN duplicate_of INTEGER REFERENCES jobs(id)")
-    return db
+    try:
+        migrate(db)
+        return db
+    except Exception:
+        db.close()
+        raise
 
 
 def seed(db):

@@ -16,6 +16,12 @@ def incompatible(location,text=""):
         value=re.sub("[‑–—]","-",value)
         for m in STRICT.finditer(value):
             before,after=value[:m.start()],value[m.end():]
+            # A residence list can continue beyond the first restricted country.
+            if re.match(r"\s*(?:[,/]|and\b)",after,re.I) and re.search(
+                r"(?<!new )\b(?:m[eé]xico|mx|latam|latin america|north america|americas)\b",
+                re.split(r"[.;!\n]",after,maxsplit=1)[0],re.I
+            ):
+                continue
             if re.search(r"\b(?:salary|pay range|compensation|benefits|401k|stock purchase|eligible plans|concierge service|base pay|wages)\b[^.!?]{0,110}$",before,re.I) and "only" in m.group().lower():
                 continue
             if re.match(r"[\s\].:()-]*(?:this range|.{0,60}equal (?:employment )?opportunit|the salary|salary range|compensation|benefits|privacy notice)",after,re.I):

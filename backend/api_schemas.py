@@ -1,0 +1,22 @@
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class Decision(BaseModel):
+    status: Literal["submitted","skipped"]
+    notes: str = Field(max_length=5000)
+
+
+class Recovery(BaseModel):
+    content_hash: str
+    reason: str
+
+
+class Check(BaseModel):
+    action: Literal["check","closed","expired"]="check"
+
+
+class Approval(BaseModel):
+    revision: str
+    confirmed: Literal[True]

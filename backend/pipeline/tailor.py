@@ -35,6 +35,10 @@ async def tailor(client, job, profile, questions, requirements=()):
     if sorted(a.question for a in plan.answers) != sorted(questions):
         raise ValueError("Preguntas incorrectas")
     cv = select(profile, plan)
+    from backend import dynamic
+    from backend.settings import settings
+    report = dynamic.ranking(profile,job,requirements,job.get("track"),dynamic.inventory(settings))
+    dynamic.personalize(cv,profile,report)
     optimize(cv, profile, requirements)
     return cv, plan.answers
 

@@ -11,7 +11,7 @@ class AdvancedScoring(unittest.TestCase):
                  ids=("B1",), geo="confirmed", points=100, hours=5, gaps=None):
         req = Requirement(name="Backend", kind=kind, status=status, quote=quote,
                           evidence_ids=list(ids), explanation="Ejemplo")
-        rows = audit([req], ["Requires Go or Python"], {"B1"})
+        rows = audit([req], ["Requires Go or Python"], {"B1":"Developed APIs using Python"})
         job = dict(remote_eligible=geo, match_score=points,
                    published_at=(self.now-timedelta(hours=hours)).isoformat())
         return priority(job, dict(requirements=rows, missing_critical_requirements=gaps), 75, self.now)
