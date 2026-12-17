@@ -1,6 +1,6 @@
 from pathlib import Path
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from jinja2 import Environment, StrictUndefined
 
 from backend.settings import ROOT, settings
@@ -16,6 +16,12 @@ class Preferences(Model):
     roles: list[str]
     stack: list[str]
 
+    @field_validator("country")
+    @classmethod
+    def validate_country(cls, value):
+        from backend.preferences import country_code
+        return country_code(value)
+
 
 class Group(Model):
     category: str
@@ -29,6 +35,7 @@ class Tagged(Model):
 
 
 class Bullet(Tagged):
+    source_sha: str | None = Field(default=None,pattern=r"^[a-f0-9]{40,64}$")
     verified: bool
     text: str
 
@@ -42,6 +49,7 @@ class Experience(Tagged):
 
 
 class Project(Tagged):
+    confidential: bool = False
     name: str
     url: str
     stack: str
@@ -88,8 +96,10 @@ def escape(value):
 
 
 def load_profile():
-    return Profile.model_validate(yaml.safe_load(
+    from backend.dynamic import inventory, usable
+    profile = Profile.model_validate(yaml.safe_load(
         settings.master_profile_path.read_text(encoding="utf8")))
+    return usable(profile,inventory(settings))
 
 
 def render(profile):

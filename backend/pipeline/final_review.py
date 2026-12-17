@@ -100,7 +100,7 @@ def inspect(db, job_id, folder, profile, threshold):
         errors.append("Vacante cerrada o vencida. Revalida su vigencia.")
     elif row["availability"]!="active":
         warnings.append("Vigencia pendiente. Se comprobará al abrir el portal.")
-    if row["remote_eligible"] not in ("confirmed","likely") or (row["match_score"] or 0)<max(75,threshold):
+    if row["remote_eligible"] not in ("confirmed","likely") or (row["match_score"] or 0)<threshold:
         errors.append("Revisa la elegibilidad geográfica y el umbral de afinidad.")
     elif row["remote_eligible"]=="likely":
         warnings.append("Confirma que el puesto admite trabajo desde México.")
@@ -164,7 +164,14 @@ def inspect(db, job_id, folder, profile, threshold):
         warnings.extend(project["title"]+" · "+s for s in audit["errors"]+audit["warnings"])
         if not project["proof"]:
             warnings.append(project["title"]+" · Sin logro vinculado al CV. Verifica tu contribución.")
-    revision = hashlib.sha256(json.dumps([version,sources,projects],sort_keys=True).encode()).hexdigest()
+    from backend.identities import resolve, stamp
+    personal_email=getattr(profile,"personal",{}).get("email","")
+    emails=resolve(db,job_id,personal_email)
+    if report.get("contact_hash",stamp(personal_email))!=stamp(emails["cv"]):
+        errors.append("Cambió el correo del CV. Regenera el PDF antes de continuar.")
+    if emails["cv"]!=emails["form"]:
+        warnings.append("Los correos del CV y del formulario son distintos. Comprueba la selección.")
+    revision = hashlib.sha256(json.dumps([version,sources,projects,emails],sort_keys=True).encode()).hexdigest()
     return dict(errors=errors,warnings=warnings,revision=revision,reviewed=len(seen),
                 detected=len(prompts),matched=len(seen.intersection(prompts)),achievements=len(facts),
                 projects=[p["title"] for p in projects])

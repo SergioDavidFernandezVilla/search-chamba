@@ -7,11 +7,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 import httpx
+import yaml
 from pypdf import PdfReader
 from pydantic import ValidationError
 
 from backend.poll import database, seed
-from backend.profile import load_profile, escape
+from backend.profile import Profile, escape
 from backend.pipeline.__main__ import process
 from backend.pipeline.scoring import reject, Score
 from backend.pipeline.tailor import Plan, select, compile_cv
@@ -21,7 +22,8 @@ HAS_LATEX = any(shutil.which(c) for c in ("tectonic", "xelatex", "pdflatex"))
 
 class Pipeline(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        self.profile = p = load_profile()
+        example = Path(__file__).resolve().parents[1] / "config/master_profile.example.yaml"
+        self.profile = p = Profile.model_validate(yaml.safe_load(example.read_text(encoding="utf8")))
         self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.db = database(self.folder / "test.db")
         self.addCleanup(self.db.close)
@@ -106,7 +108,8 @@ class Pipeline(unittest.IsolatedAsyncioTestCase):
     async def test_full(self):
         self.assertEqual(await self.execute(), "ready_for_review")
         ids, path = self.db.execute("SELECT selected_bullets_json,resume_pdf_path FROM applications").fetchone()
-        self.assertEqual(json.loads(ids), self.plan["bullets"])
+        # Positioning can reorder achievements for the target role.
+        self.assertCountEqual(json.loads(ids), self.plan["bullets"])
         self.assertEqual(len(PdfReader(path).pages), 1)
         self.assertEqual(self.calls, ["Score","Plan"])
 

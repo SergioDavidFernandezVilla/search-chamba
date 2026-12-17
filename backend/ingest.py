@@ -10,6 +10,8 @@ from backend.vacancies import observe
 
 def ingest(db,rows):
     now=datetime.now(UTC)
+    from backend.preferences import country
+    code=country()
     policy=ghost.rules()
     counts=Counter()
     allowed={ghost.norm(s) for s in (ROOT/"config/feed_products.txt").read_text(encoding="utf8").splitlines()}
@@ -46,7 +48,7 @@ def ingest(db,rows):
         for i,(r,j) in enumerate(items):
             if i in reasons or i in duplicates:
                 counts["other"]+=1
-            elif ghost.reject(r,policy=policy,now=now)==GEO:
+            elif ghost.reject(r,policy=policy,now=now,country_code=code)==GEO:
                 counts[GEO]+=1
         if candidates:
             with db:

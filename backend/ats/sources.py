@@ -1,3 +1,4 @@
+from backend.preferences import country
 from backend.pipeline.geo_prefilter import target
 from . import Job
 
@@ -21,7 +22,7 @@ async def direct(p,b):
     jobs=[]
     offset=0
     while True:
-        data=await p.get(base,country="mx",limit=100,offset=offset)
+        data=await p.get(base,country=country().lower(),limit=100,offset=offset)
         for j in data["content"]:
             if not target(j["name"]):
                 continue

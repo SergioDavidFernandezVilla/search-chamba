@@ -1,3 +1,4 @@
+from backend.preferences import country
 import asyncio
 from email.utils import parsedate_to_datetime
 from xml.etree import ElementTree
@@ -33,7 +34,7 @@ async def read(p,name):
                     published_at=a["published_at"])
             if page>=d["meta"]["total_pages"]:break
         elif name=="himalayas":
-            d=await p.get("https://himalayas.app/jobs/api/search",q="engineer",country="MX",page=page)
+            d=await p.get("https://himalayas.app/jobs/api/search",q="engineer",country=country(),page=page)
             for a in d["jobs"]:
                 yield a["companyName"],Job(title=a["title"],external_id=a["guid"],
                     url=a["applicationLink"],description=a["description"],

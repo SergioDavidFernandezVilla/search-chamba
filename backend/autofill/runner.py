@@ -1,3 +1,4 @@
+from backend.ai_usage import measure
 import argparse
 import json
 import asyncio
@@ -141,7 +142,7 @@ async def populate(page, ats, profile, pdf, client, demo):
             result = await ask(client, Mappings,
                 "Map only unambiguous professional questions to existing answer keys. "
                 "Skip sensitive, legal, personal, consent and uncertain questions. "
-                "Never invent keys or values.", {}, None, {"questions":questions,"available_keys":sorted(answers)})
+                "Never invent keys or values.", {}, profile, {"questions":questions,"available_keys":sorted(answers)})
             for item in result.mappings:
                 for f in custom.pop(item.ref, []):
                     await write(f, answers.get(item.answer_key))
@@ -209,10 +210,13 @@ async def run(job_id, smoke, revision=None):
                     with closing(database()) as db:
                         db.row_factory = sqlite3.Row
                         report = final_review.inspect(db,job_id,settings.resumes_output_dir,profile,settings.min_match_score)
+                        from backend.identities import resolve
+                        profile.personal["email"]=resolve(db,job_id,profile.personal["email"])["form"]
                         if report["errors"] or revision!=report["revision"]:
                             raise VerificationError("Repite la revisión final. No se prellenó el formulario.")
                 async with httpx.AsyncClient() as client:
-                    count, blocked = await fill(page,row["ats"],profile,pdf,client,smoke)
+                    with closing(database()) as metrics, measure(metrics, job_id):
+                        count, blocked = await fill(page,row["ats"],profile,pdf,client,smoke)
                 print(row["ats"],"completados",count,"sensibles",blocked,flush=True)
                 if smoke:
                     badges = await page.get_by_text("REVISAR MANUALMENTE", exact=True).count()

@@ -147,8 +147,8 @@ class Checks(unittest.IsolatedAsyncioTestCase):
                 "backend.poll":Obj(database=lambda:sqlite3.connect(path),seed=None,save=self.save),
                 "backend.profile":Obj(load_profile=None),"backend.pipeline.__main__":Obj(process=None)}
             with patch.dict(sys.modules,stubs),patch.object(Poller,"fetch",AsyncMock(return_value=[self.job])):
-                sys.modules.pop("backend.api",None)
-                from backend.api import app
+                from api_isolation import isolated_app
+                app = isolated_app()
                 async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
                         base_url="http://testserver",headers={"X-Chamba":"1"}) as client:
                     old=(await client.get("/discards")).json()["rows"][0]

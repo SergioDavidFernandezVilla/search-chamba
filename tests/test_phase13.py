@@ -10,7 +10,7 @@ from types import SimpleNamespace as Obj
 from unittest.mock import patch
 
 from fastapi import HTTPException
-from backend.history import snapshot, original_pdf
+from backend.history import snapshot, original_pdf, VERSION
 from backend.pipeline.privacy import outbound
 from backend.pipeline.assessment import Requirement, audit, assessment, priority
 from backend.pipeline.cv_quality import evidence
@@ -58,7 +58,7 @@ class LocalTests(unittest.TestCase):
         rows=audit([required],["UTC"],{"A"})
         self.assertEqual(rows[0]["status"],"unknown")
         self.raw=json.dumps(dict(requirements=rows,missing_critical_requirements=["Hours"],
-                                 track="ai_systems",algorithm="13.1"))
+                                 track="ai_systems",algorithm=VERSION))
         with self.db as db:
             db.execute("INSERT INTO companies VALUES(1,'Demo','demo','demo',1,NULL)")
             db.execute("""INSERT INTO jobs(id,company_id,external_id,title,url,description,content_hash,
@@ -180,6 +180,6 @@ class LocalTests(unittest.TestCase):
                     self.assertTrue((await client.get("/applications")).json()[0]["archived"])
                     self.assertEqual((await client.get("/jobs/1/pdf")).status_code,404)
             with patch.dict(sys.modules,stubs):
-                sys.modules.pop("backend.api",None)
-                from backend.api import app
+                from api_isolation import isolated_app
+                app = isolated_app()
                 asyncio.run(check(app))

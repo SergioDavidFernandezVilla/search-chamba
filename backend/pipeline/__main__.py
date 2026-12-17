@@ -1,3 +1,5 @@
+from backend.ai_usage import BudgetError
+from backend.ai_usage import measure
 import argparse
 import asyncio
 import json
@@ -35,7 +37,8 @@ async def process(db, client, job, profile, threshold, folder, filter_only=False
             return reason
         if filter_only:
             return "Pendiente de scoring"
-        result = await score(client, job, profile)
+        with measure(db, job["id"]):
+            result = await score(client, job, profile)
         analysis = result.record()
         serialized = json.dumps(analysis)
         with db:
@@ -49,6 +52,9 @@ async def process(db, client, job, profile, threshold, folder, filter_only=False
     if filter_only or job["status"] not in ("new", "scored"):
         return job["status"]
     analysis = json.loads(job.get("llm_rationale_json") or "{}")
+    from backend.dynamic import fingerprint
+    if analysis.get("profile_revision") and analysis["profile_revision"] != fingerprint(profile):
+        return "scored"
     if priority(job, analysis, threshold)["decision"] != "clear":
         return "scored"
     if db.execute("SELECT 1 FROM jobs WHERE duplicate_of=? AND status='submitted'",(job["id"],)).fetchone():
@@ -62,8 +68,14 @@ async def process(db, client, job, profile, threshold, folder, filter_only=False
         staged = Path(tmp) / target.name
         report = {}
         try:
-            cv, answers = await tailor(client, job, profile, [], requirements)
+            with measure(db, job["id"]):
+                cv, answers = await tailor(client, job, profile, [], requirements)
+            from backend.identities import resolve, stamp
+            if cv is None:
+                raise InvalidCV({"errors":["No se pudo preparar el CV."]})
+            cv.personal["email"]=resolve(db,job["id"],profile.personal["email"])["cv"]
             ids = await asyncio.to_thread(compile_cv, cv, staged, requirements, report, track, analysis.get("narrative_mode","auto"))
+            report["contact_hash"]=stamp(cv.personal["email"])
             report["job_hash"] = job["content_hash"]
         except InvalidCV as exc:
             with db:
@@ -84,6 +96,8 @@ async def process(db, client, job, profile, threshold, folder, filter_only=False
                 drafted_answers_json=excluded.drafted_answers_json,
                 resume_pdf_path=excluded.resume_pdf_path""",
                 (job["id"], json.dumps(ids), json.dumps([a.model_dump() for a in answers]), str(target)))
+            from backend.history import archive_cv
+            archive_cv(db,job["id"],job["content_hash"],track,staged,report.get("sha256"))
             staged.replace(target)
     return "ready_for_review"
 
@@ -105,12 +119,14 @@ async def run(args):
             AND json_extract(j.llm_rationale_json,'$.decision')='clear'
                      AND json_extract(j.llm_rationale_json,'$.cv_report.errors[0]') IS NULL))
             ORDER BY first_seen_at DESC LIMIT ?""",
-            (not args.filter_only, max(75,threshold), args.limit)).fetchall()
+            (not args.filter_only, threshold, args.limit)).fetchall()
         async with httpx.AsyncClient(timeout=settings.llm_timeout_seconds) as client:
             for row in jobs:
                 try:
                     print(row["id"], await process(db, client, dict(row), profile, threshold,
                         settings.resumes_output_dir, args.filter_only))
+                except BudgetError:
+                    raise
                 except Exception as exc:
                     failures += 1
                     print(row["id"], type(exc).__name__, str(exc)[:150])
