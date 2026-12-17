@@ -1,3 +1,4 @@
+import {MailPanel,CompareCV} from './Followup'
 import {Original} from './LocalReview'
 import Conversions from './Conversions'
 import {Channel} from './Channel'
@@ -26,6 +27,7 @@ function Stats({rows,tracks}:{rows:Application[],tracks:Record<string,string>}){
    </div>
    <p>Primera respuesta registrada en promedio · {s.delay}</p>
    <details><summary>Comparar resultados y ver cómo se calculan</summary>
+    <p>Interés positivo · {s.positive} ({s.rate(s.positive)}) · Rechazos actuales · {s.rejected} ({s.rate(s.rejected)}) · Sin respuesta registrada · {s.total-s.replies}</p>
     <select aria-label="Agrupar por" value={source} onChange={e=>group(e.target.value)}>
       <option value="0">Por especialidad</option><option value="1">Por portal</option><option value="2">Por canal de contratación</option>
     </select>
@@ -100,7 +102,9 @@ export default function Tracking({request,tracks,initial}:{request:RequestFn,tra
   {error&&<p role="alert" className="warn">{error}</p>}
   {message&&<p role="status">{message}</p>}
   {!data?!error&&<p>Cargando candidaturas…</p>:<>
+  <MailPanel apps={data} open={id=>{pick(id);filter('');search('');limit('')}} refresh={async()=>load(await request('/applications'))}/>
   <Stats rows={cohort} tracks={tracks}/>
+  <CompareCV apps={cohort}/>
   <Conversions request={request} tracks={tracks} since={period?cutoff.toISOString():''} rows={data}/>
   <div className="flex gap-3 flex-wrap my-4">
     <input aria-label="Buscar candidaturas" placeholder="Puesto o empresa" value={query} onChange={e=>search(e.target.value)}/>

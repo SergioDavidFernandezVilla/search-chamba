@@ -9,6 +9,8 @@ test('Cada candidatura cuenta una vez por hito, incluso tras el rechazo',()=>{
   })
   const s=summarize([row('screen','technical','rejected'),row('silent'),row('offer','hired'),row()])
   assert.equal(s.total,4)
+  assert.equal(s.positive,2)
+  assert.equal(s.rejected,1)
   assert.equal(s.interviews,1)
   assert.equal(s.rate(s.interviews),'25%')
   assert.equal(s.replies,2)

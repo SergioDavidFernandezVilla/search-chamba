@@ -64,7 +64,7 @@ export function analyze(jobs:GapJob[],filters:Filters,now=Date.now()){
 export function opportunities(cohort:GapJob[],selected:Set<string>){
  return cohort.filter(j=>{
   const a=j.analysis
-  if(!['blocked','review'].includes(a.decision||'')||(j.match_score??0)<Math.max(75,a.threshold??75))return false
+  if(!['blocked','review'].includes(a.decision||'')||(j.match_score??0)<(a.threshold??75))return false
   const outstanding=(a.requirements||[]).filter(r=>['mandatory','contract'].includes(r.kind)&&gap(r))
   if(!outstanding.length||!outstanding.every(r=>verified(r)&&selected.has(skillKey(r.name))))return false
   return [...a.blockers||[],...a.pending||[]].every(label=>outstanding.some(r=>skillKey(r.name)===skillKey(label)))
