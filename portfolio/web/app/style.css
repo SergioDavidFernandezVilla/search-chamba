@@ -242,3 +242,42 @@ footer button{flex:1;padding-inline:6px}.detail .flex{flex-wrap:wrap}.detail a{m
 .demo-note b{color:var(--hot);background:var(--active);padding:4px 8px;border-radius:5px;margin-right:8px;font-size:11px;letter-spacing:.06em}
 .demo-job{max-width:820px;margin:auto;padding:28px}
 .demo-job h1,.demo-job p{margin:15px 0}
+
+.overview,.road,.setup{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:22px;margin:16px 0}
+.report-head,.report-queue,.setup footer{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.report-head h2{margin-right:auto}
+.report-head button,.road button,.setup button:not(.primary){background:var(--soft);padding:8px 12px;border-radius:8px}
+.report-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:24px;margin:20px 0 12px}
+.report-metrics span{display:block;color:var(--sub)}
+.report-metrics strong{font:800 30px 'Manrope Variable',sans-serif;letter-spacing:-.05em}
+.report-metrics small{margin-left:10px}
+.report-metrics div div{height:5px;background:var(--soft);border-radius:4px;margin-top:8px}
+.report-metrics i{display:block;height:100%;background:var(--accent);border-radius:4px}
+.report-queue{border-top:1px solid var(--line);margin-top:16px;padding-top:14px;gap:10px 28px}
+.report-queue b{color:var(--hot);margin-right:4px}
+.overview p,.road blockquote,.setup p{color:var(--sub);font-size:13px}
+.road details{border-top:1px solid var(--line);padding:12px 0;overflow-wrap:anywhere}
+.road summary{font-weight:600;cursor:pointer}
+.road blockquote,.road p{margin:10px 0}
+.print-title{display:none}
+@media(max-width:720px){
+ .overview,.road,.setup{padding:15px}
+ .report-head h2{width:100%}
+ .report-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+ .report-metrics>div:first-child{grid-column:1/-1}
+ .report-head button,.day-tabs button,header nav button,.setup button{min-height:44px}
+ header nav{overflow-x:auto;justify-content:flex-start;gap:14px;max-width:100%}
+ header nav button{font-size:14px;flex:none}
+ .daily select,.setup input{font-size:16px;max-width:100%}
+ .day-grid{grid-template-columns:minmax(0,1fr)}
+ .day-tabs{flex-wrap:nowrap;overflow-x:auto}
+ .day-tabs button{flex:none}
+ .report-queue{display:grid;grid-template-columns:1fr 1fr}
+}
+@media print{
+ body:has(.overview){--paper:white;--ink:black;--sub:#333;background:white;color:black}
+ body:has(.overview) header,main:has(.overview)>:not(.daily),.daily:has(.overview)>:not(.overview),.report-head :is(button,select){display:none!important}
+ .print-title{display:block}
+ .overview{border:0;padding:0}
+ .report-metrics{grid-template-columns:repeat(5,1fr)}
+}

@@ -10,6 +10,13 @@ A high technical score can hide a missing requirement. Search Chamba separates t
 
 This repository is a standalone portfolio edition built from the working application. It ships with **7 synthetic jobs and 36 fictional applications**. Every company, event, score and outcome shown here is illustrative. The demo requires no credentials or model service.
 
+## Explore the dashboard
+
+Use **Hoy → Balance de búsqueda** to compare 30, 90 or 180 days with the full fixture history.
+Download aggregate results as CSV or print a PDF. Open **Brechas** for the three highest-ranked
+learning priorities and simulate improvements against quoted requirements.
+The [benchmark results and reproduction steps](docs/evaluation.md#microbenchmark) use fixed synthetic data.
+
 ## Run locally
 
 From the folder containing this README, with Docker Compose installed:

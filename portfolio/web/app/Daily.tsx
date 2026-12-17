@@ -1,3 +1,4 @@
+import Overview from './Overview'
 import {useEffect,useState} from 'react'
 import {ArrowUpRight,Check,CalendarDays} from 'lucide-react'
 import {agenda,groups,localDay,offsetDay,queue,updateTask,type DailyJob} from './agenda'
@@ -86,6 +87,8 @@ export default function Daily({jobs,request,openJob,openCase}:Props){
     <span>{now.toLocaleDateString('es-MX',{weekday:'long',day:'numeric',month:'long'})}</span>
     <strong className="ml-auto">{sent??'—'} envíos registrados hoy</strong>
   </div>
+  {jobs&&<Overview apps={apps} ready={rows.filter(r=>r.category==='ready').length}
+   review={rows.filter(r=>r.category==='review').length} recent={rows.filter(r=>r.recent).length} due={due.length} now={now}/>}
   <Learning report={current} days={days} period={n=>preferences(n,dimension,false)} dimension={dimension}
     select={d=>preferences(days,d,false)} enabled={enabled} enable={on=>preferences(days,dimension,on)}
     error={unavailable} retry={()=>retry(n=>n+1)}/>

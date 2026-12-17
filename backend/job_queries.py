@@ -209,9 +209,9 @@ def list_jobs(page=None, size=30, status="all", ats="", region="", tier="", deci
             projects = strategy.catalog(db)
             marks = ",".join("?" for _ in selected)
             rows = {r["id"]: item(r, projects) for r in db.execute(LIST + f" WHERE j.id IN ({marks})", selected)}
-            saved = {r[0] for r in db.execute(
-                f"SELECT job_id FROM mcp_saved_jobs WHERE job_id IN ({marks})", selected
-            )} if has_saved else set()
+            saved = (
+                {r[0] for r in db.execute(f"SELECT job_id FROM mcp_saved_jobs WHERE job_id IN ({marks})", selected)} if has_saved else set()
+            )
             for job_id in selected:
                 rows[job_id]["saved"] = job_id in saved
         return dict(items=[rows[i] for i in selected], page=page, size=size, total=total, status=status)
