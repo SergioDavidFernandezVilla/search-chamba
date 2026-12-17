@@ -25,3 +25,8 @@ portfolio/web/node_modules/
 portfolio/web/.next/
 portfolio/web/out/
 *.tsbuildinfo
+gmail-client.json
+gmail-token.json
+gmail-token.tmp
+
+gmail-accounts/
