@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from typing import Literal
 
 import httpx
-from pydantic import BaseModel, Field, AwareDatetime
+from pydantic import BaseModel, Field, AwareDatetime, field_validator
 
 
 def canonical_url(url):
@@ -19,13 +19,28 @@ def canonical_url(url):
     return parts._replace(query=query, netloc=parts.netloc.lower()).geturl()
 
 
+def normalize_category(value):
+    return "consultancy" if value == "vetted_consultancy" else value
+
+
 class Board(BaseModel):
     name: str
     ats: Literal["greenhouse", "lever", "ashby","workable","smartrecruiters","recruitee","pinpoint","teamtailor"]
     board_token: str = Field(pattern=r"^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$")
     active: bool
-    reputation_tier: Literal["tier1_product","tier2_remote_tech","vetted_consultancy"] | None = None
-    category: Literal["ai_startup","devtools_infra","gpu_graphics_sim","remote_first_product","latam_usd_tech","vetted_consultancy"] | None = None
+    reputation_tier: Literal["priority_a","priority_b","priority_c"] | None = None
+    category: Literal["ai_startup","devtools_infra","gpu_graphics_sim","remote_first_product","latam_usd_tech","consultancy"] | None = None
+
+    # Accept existing local and Docker configurations on upgrade.
+    @field_validator("reputation_tier", "category", mode="before")
+    @classmethod
+    def normalize_legacy_labels(cls, value, info):
+        if not isinstance(value, str):
+            return value
+        if info.field_name == "category":
+            return normalize_category(value)
+        return {"tier1_product": "priority_a", "tier2_remote_tech": "priority_b",
+                "vetted_consultancy": "priority_c"}.get(value, value)
 
 
 class Job(BaseModel):

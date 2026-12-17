@@ -86,7 +86,7 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_block(self):
         path=self.path.with_suffix(".yaml")
-        path.write_bytes(api.ghost.BLOCKLIST.read_bytes())
+        path.write_bytes((api.ghost.ROOT / "config/blocklist.example.yaml").read_bytes())
         with patch.object(api.ghost,"BLOCKLIST",path):
             r=await self.client.post("/jobs/1/block",headers=HEADERS)
             self.assertEqual(r.json(),{"blocked":"A"})

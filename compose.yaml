@@ -10,7 +10,7 @@ services:
       DATABASE_PATH: ${DATABASE_PATH:-data/jobs.db}
       MASTER_PROFILE_PATH: ${MASTER_PROFILE_PATH:-config/master_profile.example.yaml}
       CHAMBA_SEED_COMPANIES: ${COMPANIES_CONFIG_PATH:-config/companies.yaml}
-      CHAMBA_SEED_BLOCKLIST: ${BLOCKLIST_PATH:-config/blocklist.example.yaml}
+      CHAMBA_SEED_BLOCKLIST: ${BLOCKLIST_PATH:-config/blocklist.yaml}
       COMPANIES_CONFIG_PATH: /app/data/runtime-config/companies.yaml
       BLOCKLIST_PATH: /app/data/runtime-config/blocklist.yaml
       RESUMES_OUTPUT_DIR: ${RESUMES_OUTPUT_DIR:-artifacts/resumes}

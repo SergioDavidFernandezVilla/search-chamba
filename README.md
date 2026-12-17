@@ -1,5 +1,7 @@
 # Search Chamba
 
+**Career Intelligence & Resume Verification Platform**
+
 [![CI](https://github.com/SergioDavidFernandezVilla/search-chamba/actions/workflows/ci.yml/badge.svg)](https://github.com/SergioDavidFernandezVilla/search-chamba/actions/workflows/ci.yml)
 ![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white)
 ![Next.js 16](https://img.shields.io/badge/Next.js-16-000000?logo=next.js&logoColor=white)
@@ -43,8 +45,8 @@ Most job-search tools either spam low-quality applications or collapse a complex
 ```mermaid
 flowchart LR
     subgraph Ingest["1. Discovery & Liveness"]
-        ATS["5 Direct ATS APIs\n(Greenhouse, Lever, Ashby,\nWorkable, SmartRecruiters)"]
-        Feeds["3 Job Feeds\n(WWR, Himalayas,\nGet on Board)"]
+        ATS["8 ATS integrations\n202 active boards"]
+        Feeds["5 job feeds\n3 default, 2 optional"]
         ATS --> Poller["Async Poller\n(per-host locks & backoff)"]
         Feeds --> Poller
     end
@@ -91,19 +93,25 @@ flowchart TD
 
 ## Key Engineering Highlights
 
-* **Async Multi-Source Ingestion (`backend/ats/`):** Polls **200 active company boards** across 5 ATS platforms (*Greenhouse, Lever, Ashby, Workable, SmartRecruiters*) and 3 remote job feeds (*WeWorkRemotely, Himalayas, Get on Board*) using `httpx` + `asyncio` with semaphores, per-host locks, and exponential backoff. Tracks vacancy liveness and content-hash changes.
-* **Transactional Local Storage (`backend/schema.sql`, `backend/api.py`):** **40 FastAPI endpoints** backed by a **17-table, 4-trigger SQLite (WAL)** schema featuring optimistic concurrency control (`HTTP 409` on stale writes), automatic discard auditing, and database triggers that freeze submitted application snapshots (`submission_snapshots` + `submission_strategy`) along with `SHA-256`-verified PDF bytes.
+* **Async Multi-Source Ingestion (`backend/ats/`):** The default configuration covers **202 active company boards** across **8 ATS platforms** (Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee, Pinpoint and Teamtailor). Of **5 supported feeds**, We Work Remotely, Himalayas and Get on Board are enabled by default. Hacker News and Remotive are optional. The poller uses `httpx` + `asyncio` with semaphores, per-host locks, and exponential backoff. It tracks vacancy liveness and content-hash changes.
+* **Transactional Local Storage (`backend/schema.sql`, `backend/migrations.py`, `backend/api.py`):** **69 FastAPI endpoints** backed by a **34-table, 5-trigger SQLite (WAL)** schema featuring optimistic concurrency control (`HTTP 409` on stale writes), automatic discard auditing, and database triggers that freeze submitted application snapshots (`submission_snapshots` + `submission_strategy`) along with `SHA-256`-verified PDF bytes.
 * **Positioning, Narrative & LaTeX Verification (`backend/pipeline/`):**
   * Tailors resumes across **3 engineering tracks** (*AI Systems*, *Backend & Full-Stack*, *Graphics & GPU*) and **3 narrative modes** (*Auto*, *Impact*, *Technical Depth*).
   * Compiles single-page LaTeX PDFs (Tectonic / pdfLaTeX) with up to 3 automatic trimming passes while protecting mandatory requirement evidence, then validates layout, links, encoding, and page count via `pypdf`.
 * **Anti-Hallucination Claim Checker (`backend/pipeline/claims.py`):** Cross-checks tailored summaries, bilingual pitches, and form answers against verified bullet IDs—catching unbacked numbers, inverted directions, unit mismatches, and swapped metrics (e.g., attributing a `30%` latency reduction to memory usage).
-* **6-View Next.js Workspace (`web/app/`):**
+* **10-View Next.js Workspace (`web/app/`):**
   1. **Today (`Daily.tsx`):** Prioritized daily queue, 24h arrivals, follow-up deadlines, and bounded outcome-based ranking adjustments.
   2. **Jobs (`page.tsx`):** Requirement evidence matrix, track/narrative controls, PDF audit report, form Q&A drafting, public project matcher, and discard auditor.
   3. **Tracking (`Tracking.tsx`):** Immutable application snapshots, bilingual (EN/ES) technical & behavioral interview rehearsal, and funnel conversion comparisons with **95% Wilson confidence intervals**.
   4. **Network (`Network.tsx`):** Local contact CRM, referral attribution, and bilingual outreach templates.
   5. **Skill Gaps (`Skills.tsx`):** Weighted market-demand breakdown with an interactive **"What-If" simulator** showing how many blocked roles unlock if you demonstrate specific skills.
   6. **Companies:** Active ATS board management.
+  7. **Favorites:** Saved vacancies for later review.
+  8. **Market:** Salary ranges and hiring trends.
+  9. **Diagnostics:** Task history and integration status.
+  10. **Calibration:** Review ranking quality against manually labeled examples.
+
+**Form inspection.** For Lever and Ashby, `scan_questions` opens the application page in headless Chromium. It allows only GET requests to trusted ATS URLs and blocks redirects. It reads question labels without submitting the form. Interactive prefill uses a fixed 50 ms delay for sequential typing.
 
 ---
 
@@ -115,7 +123,7 @@ flowchart TD
 | **AI & Document Engine** | DeepSeek / OpenAI-compatible Chat Completions (structured JSON), Jinja2, LaTeX (Tectonic / pdfLaTeX), `pypdf` |
 | **Browser Automation** | Playwright (Chromium persistent context for HITL form inspection & prefill) |
 | **Frontend** | Next.js 16 (App Router), React 19, TypeScript 5.9, Tailwind CSS 4, Lucide Icons |
-| **Testing & Packaging** | Python `unittest` (206 tests), Node.js test runner (25 tests), Ruff, Gitleaks, Docker Compose, GitHub Actions CI, Dependabot |
+| **Testing & Packaging** | Python `unittest` (244 tests), Node.js test runner (28 tests), Ruff, Gitleaks, Docker Compose, GitHub Actions CI, Dependabot |
 
 ---
 
@@ -235,6 +243,13 @@ The API exposes `GET /diagnostics` and `POST /maintenance`. Batch actions requir
 a mode (verify, repair or score), and the selected job IDs mapped to their current revisions.
 Use one API worker. Follow task progress in Registro de actividad.
 
+Company exclusions are private. On a fresh checkout, the default policy comes from
+`config/blocklist.example.yaml` and contains only fictional entries. To customize it,
+copy it to `config/blocklist.yaml` before first startup and replace or clear the examples.
+Git and Docker builds ignore the local copy. The first manual block also creates it
+if absent. Board priorities (`priority_a`, `priority_b`, `priority_c`) are local search
+preferences.
+
 In Docker Compose, the API copies the initial company list and blocklist into
 `data/runtime-config/` on first startup. Later starts preserve those files. The original config mount
 remains read-only. When backing up a Docker installation from the host, set
@@ -269,7 +284,7 @@ Recovery verifies file hashes, SQLite integrity and foreign keys before publishi
 It rewrites resume paths for that location. Leave the recovered directory in place.
 
 To try the recovered dataset in a fresh PowerShell session, use the following overrides.
-The blocklist is shared at `config/blocklist.example.yaml`. Compare it with `data/recovered/blocklist.yaml`
+The default private blocklist lives at `config/blocklist.yaml`. Compare it with `data/recovered/blocklist.yaml`
 and merge any desired rules before syncing. Close the session to discard the environment overrides.
 
 ```powershell
@@ -685,19 +700,25 @@ recomputes freshness on each request.
 
 ## Verification & Benchmarks
 
-The repository includes **231 Python and Node tests plus a Chromium browser test** covering ATS polling, deterministic eligibility gates, PDF quality validation, claim consistency, optimistic locking (`HTTP 409`), funnel conversions, skill-gap simulation, and interview preparation:
+The repository includes **272 main tests (244 Python and 28 Node.js), 1 Chromium E2E test and 35 portfolio tests (17 Python and 18 Node.js)** covering ATS polling, deterministic eligibility gates, PDF quality validation, claim consistency, optimistic locking (`HTTP 409`), funnel conversions, skill-gap simulation, and interview preparation:
 
 ```bash
-# Run Python unit & integration tests (206 tests)
+# Run Python unit & integration tests (244 tests)
 python -m unittest discover -s tests -v
 
-# Run Node.js frontend logic tests (25 tests)
+# Run Node.js frontend logic tests (28 tests)
 node --test tests/*.test.mjs
 
 # After a production web build with the default API URL, free ports 3000 and 8000.
 # Uses temporary data and a local submission record. No external application is sent.
 python -m playwright install chromium --no-shell
 python -m tests.e2e
+
+# Run the standalone portfolio tests
+cd portfolio
+python -m unittest discover -s tests
+node --test tests/*.test.mjs
+cd ..
 
 # Run portfolio outcome-aggregation microbenchmark
 python portfolio/benchmark.py
@@ -715,16 +736,16 @@ search-chamba/
 │   ├── workflows/ci.yml       # Gitleaks secret scan, Ruff, Python/LaTeX/Playwright/Node tests & Docker smoke test
 │   └── dependabot.yml         # Automated weekly updates for pip, npm, and GitHub Actions
 ├── backend/
-│   ├── api.py                 # 40-endpoint FastAPI server (loopback only, X-Chamba header)
-│   ├── schema.sql             # 17 SQLite WAL tables & 4 immutability/audit triggers
-│   ├── ats/                   # Async pollers for 5 ATS APIs + 3 remote job feeds
+│   ├── api.py                 # 69-endpoint FastAPI server (loopback only, X-Chamba header)
+│   ├── schema.sql             # 26 base tables & 5 triggers (34 tables after migrations)
+│   ├── ats/                   # Async pollers for 8 ATS platforms + 5 job feeds
 │   ├── pipeline/              # Prefilters, privacy allowlist, scoring, assessment, LaTeX tailoring,
 │   │                          # cv_quality (pypdf), claims anti-hallucination, strategy & final review
 │   ├── autofill/              # Playwright HITL form mapper & prefill runner (never submits)
 │   └── tracking.py / ...      # Optimistic-locked tracking, networking CRM, conversions & learning
-├── web/app/                   # Next.js 16 + TypeScript + Tailwind 4 local dashboard (6 views)
-├── config/                    # 200 public ATS boards, blocklists & validated example profile template
-├── tests/                     # 126 isolated Python tests + 24 Node.js tests
+├── web/app/                   # Next.js 16 + TypeScript + Tailwind 4 local dashboard (10 views)
+├── config/                    # 202 active boards, example blocklist & profile template
+├── tests/                     # 244 Python tests + 28 Node.js tests + 1 Chromium E2E
 ├── portfolio/                 # Self-contained synthetic demo edition, architecture docs & benchmark
 ├── Dockerfile                 # Multi-target build (FastAPI + TeX Live API & Next.js Web UI)
 ├── compose.yaml               # Root Docker Compose (full stack + `--profile demo`)

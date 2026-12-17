@@ -30,3 +30,5 @@ gmail-token.json
 gmail-token.tmp
 
 gmail-accounts/
+config/blocklist.yaml
+config/blocklist.tmp

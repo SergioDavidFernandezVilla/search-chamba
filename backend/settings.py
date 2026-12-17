@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     llm_max_tokens: int = Field(default=4096, gt=0)
     llm_timeout_seconds: float = Field(default=60, gt=0, allow_inf_nan=False)
     database_path: Path = Path("data/jobs.db")
-    blocklist_path: Path = Path("config/blocklist.example.yaml")
+    blocklist_path: Path = Path("config/blocklist.yaml")
     companies_config_path: Path = Path("config/companies.yaml")
     master_profile_path: Path = Path("config/master_profile.yaml")
     resumes_output_dir: Path = Path("artifacts/resumes")

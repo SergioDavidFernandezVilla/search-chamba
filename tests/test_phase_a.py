@@ -1,4 +1,6 @@
 import unittest
+import yaml
+from backend.settings import ROOT
 from datetime import datetime, UTC, timedelta
 from backend.pipeline.ghost_filter import classify, reject, blocked
 
@@ -17,10 +19,11 @@ class FilterTests(unittest.TestCase):
             self.assertEqual(reject(dict(self.job,title=t)),"unrelated_role")
 
     def test_block(self):
+        policy = yaml.safe_load((ROOT / "config/blocklist.example.yaml").read_text(encoding="utf8"))
         for args in [dict(company="Example Orbit"),dict(board_token="exampleorbit"),dict(domain="careers.orbit.example")]:
-            self.assertEqual(blocked(args),"talent_pool")
-        self.assertEqual(blocked(dict(company="Example Quasar",title="Contributor")),"ai_training_gig")
-        self.assertIsNone(blocked(dict(company="Example Quasar",title="API Engineer")))
+            self.assertEqual(blocked(args,policy),"talent_pool")
+        self.assertEqual(blocked(dict(board_token="quasar",title="Contributor"),policy),"ai_training_gig")
+        self.assertIsNone(blocked(dict(company="Example Quasar",title="API Engineer"),policy))
 
     def test_ghost(self):
         for text,reason in [("Join our Talent Network","talent_pool"),("LLM Trainer","ai_training_gig")]:

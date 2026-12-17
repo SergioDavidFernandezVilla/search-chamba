@@ -6,10 +6,11 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
 import yaml
+from backend.ats import normalize_category
 from backend.settings import ROOT, settings
 from .geo_prefilter import GEO, incompatible, target
 
-BLOCKLIST = getattr(settings, "blocklist_path", ROOT / "config/blocklist.example.yaml")
+BLOCKLIST = getattr(settings, "blocklist_path", ROOT / "config/blocklist.yaml")
 GHOST = {"talent_pool","ai_training_gig","ghost_job_suspected","repost_loop","custom_blocked"}
 
 
@@ -21,8 +22,14 @@ def norm(text):
     return re.sub(r"[\W_]+"," ",clean(text).casefold()).strip()
 
 
+def blocklist_source(path):
+    if not path.exists() and path.resolve() == (ROOT / "config/blocklist.yaml").resolve():
+        return ROOT / "config/blocklist.example.yaml"
+    return path
+
+
 def rules():
-    return yaml.safe_load(BLOCKLIST.read_text(encoding="utf8"))
+    return yaml.safe_load(blocklist_source(BLOCKLIST).read_text(encoding="utf8"))
 
 
 def blocked(job, policy=None):
@@ -36,7 +43,8 @@ def blocked(job, policy=None):
                 host == x or host.endswith("."+x) for x in group["domain"]):
             return reason
         cond=group.get("conditional")
-        if cond and (name==norm(cond["company_name"]) or token in (norm(cond["board_token"]),"quasar")
+        if cond and (name==norm(cond["company_name"]) or token == norm(cond["board_token"])
+                     or any(token == norm(alias) for alias in cond.get("board_aliases", []))
                      or host==cond["domain"] or host.endswith("."+cond["domain"])):
             if any(norm(x) in norm(job.get("title")) for x in cond["roles"]):
                 return reason
@@ -133,7 +141,7 @@ def consultancy_rank(job,code="MX"):
 def decisions(rows,*,geo=True):
     reasons,duplicates=classify(rows,geo=geo)
     consultants={b["name"].casefold() for b in yaml.safe_load(settings.companies_config_path.read_text(encoding="utf8"))
-                 if b.get("category")=="vetted_consultancy"}
+                 if normalize_category(b.get("category"))=="consultancy"}
     from backend.preferences import country
     code=country()
     slots=defaultdict(int)

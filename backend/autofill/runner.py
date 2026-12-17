@@ -2,7 +2,6 @@ from backend.ai_usage import measure
 import argparse
 import json
 import asyncio
-import random
 import re
 import sqlite3
 
@@ -102,7 +101,7 @@ async def populate(page, ats, profile, pdf, client, demo):
             return
         el = locator(page, field)
         if field["type"] in TEXT:
-            await el.press_sequentially(value, delay=random.randint(35, 75), timeout=60000)
+            await el.press_sequentially(value, delay=50, timeout=60000)
         elif field["type"] == "select-one" and value in field["options"]:
             await el.select_option(label=value)
         elif field["type"] == "radio" and value == field["label"]:

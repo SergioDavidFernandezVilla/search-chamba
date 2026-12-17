@@ -199,7 +199,7 @@
                   "gpu_graphics_sim",
                   "remote_first_product",
                   "latam_usd_tech",
-                  "vetted_consultancy"
+                  "consultancy"
                 ],
                 "type": "string"
               },
@@ -217,9 +217,9 @@
             "anyOf": [
               {
                 "enum": [
-                  "tier1_product",
-                  "tier2_remote_tech",
-                  "vetted_consultancy"
+                  "priority_a",
+                  "priority_b",
+                  "priority_c"
                 ],
                 "type": "string"
               },

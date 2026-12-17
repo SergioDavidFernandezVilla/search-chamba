@@ -78,13 +78,13 @@ async def main():
                 if any(target(j["title"]) and not blocked(dict(j,company=b.name),policy) for j in data):
                     print("OK",b.board_token,len(data),flush=True)
                     b.category=labels[b.board_token.lower()]
-                    b.reputation_tier={"remote_first_product":"tier2_remote_tech","vetted_consultancy":"vetted_consultancy"}.get(b.category,"tier1_product")
+                    b.reputation_tier={"remote_first_product":"priority_b","consultancy":"priority_c"}.get(b.category,"priority_a")
                     return b
                 print("EMPTY",b.board_token,flush=True)
             except Exception as e: print("ERROR",b.board_token,str(e)[:110],flush=True)
         verified=[b for b in await asyncio.gather(*(check(b) for b in boards.values())) if b]
-    products=[b for b in verified if b.category!="vetted_consultancy"]
-    consultants=[b for b in verified if b.category=="vetted_consultancy"]
+    products=[b for b in verified if b.category!="consultancy"]
+    consultants=[b for b in verified if b.category=="consultancy"]
     verified=products+consultants[:len(products)//4]
     if not verified or len(verified)<len(yaml.safe_load(Path("config/companies.yaml").read_text(encoding="utf8")))*0.8:
         raise RuntimeError("Verification incomplete; previous configuration preserved")
