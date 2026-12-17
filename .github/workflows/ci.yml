@@ -73,8 +73,13 @@ jobs:
         working-directory: web
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
+          npm run format:check
+          npm run lint
           npx tsc --noEmit
           npm run build
+
+      - name: Full-stack browser test with temporary data
+        run: python -m tests.e2e
 
   docker:
     name: Portfolio & Docker Smoke Test

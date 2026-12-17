@@ -1,3 +1,4 @@
+import Overview from './Overview'
 import {useEffect,useState} from 'react'
 import {ArrowUpRight,Check,CalendarDays} from 'lucide-react'
 import {agenda,groups,localDay,offsetDay,queue,updateTask,type DailyJob} from './agenda'
@@ -7,6 +8,7 @@ import type {Contact} from './connections'
 import type {Application} from './metrics'
 
 type Props={
+ onRank:(name:string)=>void
  jobs:DailyJob[]|null
  request:(path:string,method?:string,data?:unknown)=>Promise<any>
  openJob:(id:number)=>void
@@ -15,10 +17,11 @@ type Props={
 }
 const labels:Record<string,string>={late:'Vencido',today:'Hoy',upcoming:'Próximos 7 días',undated:'Sin fecha',suggested:'Sin actividad · 7 días o más',later:'Más adelante'}
 
-export default function Daily({jobs,request,openJob,openCase,openContact}:Props){
+export default function Daily({onRank,jobs,request,openJob,openCase,openContact}:Props){
  const [people,contacts]=useState<Contact[]|null>([])
  useEffect(()=>{
   let live=true
+  if(!jobs)return
   request('/contacts').then(data=>{if(live)contacts(data)}).catch(()=>{if(live)contacts(null)})
   return()=>{live=false}
  },[jobs,request])
@@ -33,6 +36,7 @@ export default function Daily({jobs,request,openJob,openCase,openContact}:Props)
  const [reload,retry]=useState(0)
  useEffect(()=>{
    let live=true
+   if(!jobs)return
    request('/applications').then(rows=>{if(live){load(rows);fail('')}}).catch(()=>{if(live)fail('No se pudo actualizar la agenda.')})
    return()=>{live=false}
  },[jobs,request,reload])
@@ -62,6 +66,7 @@ export default function Daily({jobs,request,openJob,openCase,openContact}:Props)
  }
  useEffect(()=>{
    let live=true
+   if(!jobs)return
    mark(false)
    request('/learning?days='+days).then(data=>{if(live)results(data)})
     .catch(()=>{if(live){results(undefined);mark(true)}})
@@ -96,6 +101,8 @@ export default function Daily({jobs,request,openJob,openCase,openContact}:Props)
     <span>{now.toLocaleDateString('es-MX',{weekday:'long',day:'numeric',month:'long'})}</span>
     <strong className="ml-auto">{sent??'—'} envíos registrados hoy</strong>
   </div>
+  {jobs&&<Overview apps={apps} ready={rows.filter(r=>r.category==='ready').length}
+   review={rows.filter(r=>r.category==='review').length} recent={rows.filter(r=>r.recent).length} due={due.length} now={now}/>}
   <Learning report={current} days={days} period={n=>preferences(n,dimension,false)} dimension={dimension}
     select={d=>preferences(days,d,false)} enabled={enabled} enable={on=>preferences(days,dimension,on)}
     error={unavailable} retry={()=>retry(n=>n+1)}/>
@@ -110,6 +117,13 @@ export default function Daily({jobs,request,openJob,openCase,openContact}:Props)
      <option value="strategy">Prioridad estratégica</option><option value="base">Prioridad base</option>
     </select></label>}
     <p>{useStrategy?'60 % prioridad base y 40 % competitividad, con ajustes por canal y ubicación. El historial opcional se aplica al final.':filter==='recent'?'Por fecha de publicación o de detección si no hay fecha válida.':'Orden por prioridad, afinidad y fecha. Se excluyen vacantes con impedimentos.'}</p>
+    {!!list.length&&<button disabled={busy} onClick={async()=>{
+      lock(true)
+      try{
+        onRank(await request('/calibration','POST',{stage:'ranking',ids:list.slice(0,100).map(r=>r.job.id),
+          context:['Hoy',groups[filter],high?'85+':'',useStrategy?'Estratégico':'Base',groupsForOrder.length?dimension:''].filter(Boolean).join(' · ')}))
+      }catch(e){fail((e as Error).message)}finally{lock(false)}
+    }}>Evaluar este orden ({Math.min(list.length,100)})</button>}
     {!jobs?<p>Cargando vacantes…</p>:!list.length?<p className="day-empty">Sin vacantes en esta selección.</p>:list.slice(0,count).map(({job:j,reason,known,recent,stamp,base,priority,change:delta})=>
      <button className="day-row" key={j.id} onClick={()=>openJob(j.id)}>
       <span><small>{j.company} · {known?'Publicada':'Detectada'} {recent?'hace menos de 24 h':stamp?new Date(stamp).toLocaleDateString('es-MX'):'sin fecha'}</small>

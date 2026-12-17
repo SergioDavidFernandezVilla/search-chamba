@@ -6,12 +6,20 @@ const labels:Record<string,string>={met:'Cumplido',missing:'No cumplido',unknown
 type Log={name:string;reviewed_at:string;reason:string;decision:string;previous_status:string;evidence_id?:string}
 
 export function Review({job,request,save,busy}:{job:{id:number;analysis:Assessment;revision:string;status:string},request:RequestFn,save:(v:unknown)=>void,busy:boolean}){
+ const [facts,setFacts]=useState<{id:string;text:string}[]>()
+ async function proofs(){
+  if(facts)return
+  try{
+   const {profile}=await request('/profile/view','POST')
+   setFacts([...profile.experiences,...profile.projects].flatMap(g=>g.bullets).filter(b=>b.verified))
+  }catch{fail(true)}
+ }
  const [log,show]=useState<Log[]>()
  const [error,fail]=useState(false)
  const choices=(job.analysis.requirements||[]).map((r,index)=>({...r,index})).filter(r=>
   r.quote_verified&&['mandatory','contract'].includes(r.kind))
  if(!choices.length)return null
- return <details className="local-review">
+ return <details className="local-review" onToggle={e=>{if(e.currentTarget.open)proofs()}}>
   <summary>Revisión manual e historial</summary>
   {job.status==='scored'&&<>
    <p>Confirma condiciones personales sin incluir datos privados. Para una competencia técnica indica un logro verificado. La revisión no cambia la afinidad ni la elegibilidad geográfica.</p>
@@ -28,7 +36,9 @@ export function Review({job,request,save,busy}:{job:{id:number;analysis:Assessme
        <option value="met">Confirmo que cumplo</option><option value="missing">No cumplo</option>
        <option value="unknown">Pendiente de confirmar</option>
       </select></label>
-      {r.kind==='mandatory'&&<label>ID de logro para confirmar<input name="evidence_id" maxLength={150} autoComplete="off"/></label>}
+      {r.kind==='mandatory'&&<label>Logro verificado para confirmar<select name="evidence_id" defaultValue="">
+       <option value="">Sin vincular</option>{facts?.map(b=><option key={b.id} value={b.id}>{b.id} · {b.text}</option>)}
+      </select></label>}
       <label>Motivo local<input name="reason" maxLength={500} required autoComplete="off"/></label>
       <button className="primary" disabled={busy}>Registrar revisión</button>
      </form>
