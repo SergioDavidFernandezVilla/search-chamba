@@ -122,3 +122,79 @@ CREATE TABLE IF NOT EXISTS submission_strategy (
 );
 CREATE TRIGGER IF NOT EXISTS freeze_strategy BEFORE UPDATE ON submission_strategy
 BEGIN SELECT RAISE(ABORT,'Submission strategy is immutable'); END;
+
+CREATE TABLE IF NOT EXISTS task_runs(
+ id INTEGER PRIMARY KEY,
+ kind TEXT NOT NULL,
+ job_id INTEGER,
+ started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ finished_at TEXT,
+ status TEXT NOT NULL DEFAULT 'running',
+ error TEXT,
+ logs TEXT NOT NULL DEFAULT '[]'
+);
+
+CREATE TABLE IF NOT EXISTS ai_calls(
+ id INTEGER PRIMARY KEY, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ job_id INTEGER, operation TEXT NOT NULL, purpose TEXT NOT NULL,
+ provider TEXT NOT NULL, model TEXT NOT NULL, resolved_model TEXT,
+ prompt_version TEXT NOT NULL, algorithm TEXT NOT NULL, attempt INTEGER NOT NULL,
+ latency_ms INTEGER NOT NULL, outcome TEXT NOT NULL, http_status INTEGER,
+ input_tokens INTEGER, output_tokens INTEGER, cached_tokens INTEGER, estimated_usd REAL
+);
+CREATE INDEX IF NOT EXISTS ai_calls_date ON ai_calls(created_at);
+
+CREATE TABLE IF NOT EXISTS mail_suggestions(
+ message_id TEXT PRIMARY KEY, thread_id TEXT NOT NULL,
+ job_id INTEGER NOT NULL REFERENCES applications(job_id) ON DELETE CASCADE,
+ received_at TEXT NOT NULL, kind TEXT NOT NULL, revision INTEGER NOT NULL,
+ resolution TEXT CHECK(resolution IN ('accepted','dismissed'))
+);
+CREATE INDEX IF NOT EXISTS pending_mail ON mail_suggestions(resolution,received_at);
+
+CREATE TABLE IF NOT EXISTS mail_checked(
+ digest TEXT PRIMARY KEY, checked_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Mail identities
+CREATE TABLE IF NOT EXISTS mail_accounts(
+        account TEXT PRIMARY KEY, provider TEXT NOT NULL DEFAULT 'gmail',
+        email TEXT UNIQUE COLLATE NOCASE, enabled INTEGER NOT NULL DEFAULT 1,
+        checked TEXT, error TEXT);
+CREATE TABLE IF NOT EXISTS mail_aliases(
+        email TEXT PRIMARY KEY COLLATE NOCASE, account TEXT NOT NULL REFERENCES mail_accounts(account),
+        kind TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS mail_choices(
+        job INTEGER NOT NULL, purpose TEXT NOT NULL, email TEXT NOT NULL,
+        PRIMARY KEY(job,purpose));
+INSERT OR IGNORE INTO mail_accounts(account) VALUES('primary');
+-- End mail identities
+
+-- Answer history
+CREATE TABLE IF NOT EXISTS answer_history(
+ id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+ saved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, answer_json TEXT NOT NULL,
+ UNIQUE(job_id,answer_json)
+);
+CREATE TRIGGER IF NOT EXISTS archive_reviewed_answers
+BEFORE UPDATE OF drafted_answers_json ON applications
+WHEN OLD.submitted_at IS NULL AND OLD.drafted_answers_json IS NOT NULL
+ AND NEW.drafted_answers_json IS NOT OLD.drafted_answers_json
+BEGIN
+ INSERT INTO answer_history(job_id,answer_json)
+ SELECT OLD.job_id, prior.value FROM json_each(OLD.drafted_answers_json) prior
+ WHERE json_extract(prior.value,'$.reviewed')=1
+ AND NOT EXISTS (SELECT 1 FROM json_each(NEW.drafted_answers_json) current
+                 WHERE current.value=prior.value)
+ ON CONFLICT(job_id,answer_json) DO NOTHING;
+END;
+
+-- CV versions
+CREATE TABLE IF NOT EXISTS cv_versions(
+ id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, content_hash TEXT NOT NULL,
+ track TEXT, pdf_sha256 TEXT NOT NULL, pdf_bytes BLOB NOT NULL,
+ UNIQUE(job_id,content_hash,pdf_sha256)
+);
+CREATE INDEX IF NOT EXISTS job_versions ON cv_versions(job_id,id DESC);
+CREATE INDEX IF NOT EXISTS jobs_status_score ON jobs(status,match_score,remote_eligible);
