@@ -17,7 +17,19 @@ The fixture contains exactly four eligible roles, one unknown critical requireme
 
 ## Microbenchmark
 
-Run **python benchmark.py** from the repository root. One warm-up checks the application count. The benchmark times 500 calls to the Python outcome report with SQLite in memory. A local Windows run measured **0.176 ms median and 0.297 ms p95**. The measurement excludes network transport, browser rendering and startup. This small fixture does not establish production throughput. No inference service runs in the demo, so there are no model requests to benchmark.
+From the portfolio directory, run `python benchmark.py`. The benchmark uses an in-memory SQLite database,
+36 synthetic applications and a fixed UTC clock (2026-05-01 at noon). Each window has one warm-up and
+500 timed report calls. Each result is checked against the warm-up outside the timed region.
+The p95 uses the nearest rank. The following run used Windows AMD64, Python 3.14.2 and SQLite 3.50.4.
+
+| Days | Applications | Median (ms) | p95 (ms) |
+| ---: | ---: | ---: | ---: |
+| 30 | 10 | 0.123 | 0.130 |
+| 90 | 36 | 0.154 | 0.166 |
+| 180 | 36 | 0.157 | 0.232 |
+
+Timings vary by hardware and load. They cover local aggregation only. Network requests, UI rendering,
+model inference, disk I/O and setup are excluded. The small fixture cannot predict production throughput.
 
 ## Reproduce the walkthrough
 
