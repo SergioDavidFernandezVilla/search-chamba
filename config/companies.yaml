@@ -25,7 +25,7 @@
 - name: Reddit
   ats: greenhouse
   board_token: reddit
-  active: true
+  active: false  # 2026-12-17: sin roles objetivo en MX/LATAM
   reputation_tier: tier2_remote_tech
   category: remote_first_product
 - name: Coinbase
@@ -127,7 +127,7 @@
 - name: Veeva
   ats: lever
   board_token: veeva
-  active: true
+  active: false  # 2026-12-17: sin roles objetivo en MX/LATAM
   reputation_tier: tier1_product
   category: latam_usd_tech
 - name: Sardine
@@ -1198,3 +1198,39 @@
   active: true
   reputation_tier: vetted_consultancy
   category: vetted_consultancy
+- name: Dropbox
+  ats: greenhouse
+  board_token: dropbox
+  active: true
+  reputation_tier: tier1_product
+  category: remote_first_product
+- name: Stripe
+  ats: greenhouse
+  board_token: stripe
+  active: true
+  reputation_tier: tier1_product
+  category: latam_usd_tech
+- name: Trafilea
+  ats: recruitee
+  board_token: trafilea
+  active: false
+- name: ESSS
+  ats: pinpoint
+  board_token: esss
+  active: false
+- name: Playbypoint
+  ats: teamtailor
+  board_token: playbypoint.na
+  active: false
+- name: Cashea
+  ats: teamtailor
+  board_token: cashea.na
+  active: false
+- name: Somnio Software
+  ats: recruitee
+  board_token: somniosoftware
+  active: true
+- name: Jobsity
+  ats: teamtailor
+  board_token: cc-jobs-jobsity.na
+  active: true

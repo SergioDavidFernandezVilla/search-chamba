@@ -6,6 +6,7 @@ from backend.settings import ROOT,settings
 from backend.pipeline import ghost_filter as ghost
 from backend.pipeline.geo_prefilter import GEO
 from backend.poll import save
+from backend.ats import canonical_url
 from backend.vacancies import observe
 
 def ingest(db,rows):
@@ -17,18 +18,25 @@ def ingest(db,rows):
     allowed={ghost.norm(s) for s in (ROOT/"config/feed_products.txt").read_text(encoding="utf8").splitlines()}
     grouped=defaultdict(list)
     seen=set()
+    urls={canonical_url(url) for url, in db.execute("SELECT url FROM jobs WHERE url IS NOT NULL")}
     for source,name,j in rows:
         counts["collected"]+=1
         token=ghost.norm(name)
+        if db.execute("SELECT 1 FROM companies WHERE ats=? AND board_token=? AND active=0",
+                      (source,token)).fetchone():
+            counts["paused"]+=1
+            continue
         url=urlsplit(j.url)
         row=dict(j.model_dump(),company=name,board_token=token)
         if ghost.blocked(row,policy) or token not in allowed or url.scheme!="https" or not url.hostname:
             counts["unverified_or_blocked"]+=1
             continue
-        previous=db.execute("""SELECT j.id FROM jobs j JOIN companies c ON c.id=j.company_id
-            WHERE c.ats=? AND c.board_token=? AND j.external_id=? AND j.url=?
-            AND j.status NOT IN ('submitted','skipped')""",(source,token,j.external_id,j.url)).fetchone()
-        if previous:
+        previous=db.execute("""SELECT j.url FROM jobs j JOIN companies c ON c.id=j.company_id
+            WHERE c.ats=? AND c.board_token=? AND j.external_id=?
+            AND j.status NOT IN ('submitted','skipped')""",(source,token,j.external_id)).fetchone()
+        canonical=canonical_url(j.url)
+        if previous and canonical_url(previous[0])==canonical:
+            j=j.model_copy(update={"url":previous[0]})
             grouped[source,token,name].append((row,j))
             counts["existing_or_duplicate"]+=1
             continue
@@ -36,9 +44,10 @@ def ingest(db,rows):
             counts["outside"]+=1
             continue
         key=token,ghost.norm(j.title)
-        if key in seen or db.execute("select 1 from jobs j join companies c on c.id=j.company_id where j.url=? or (lower(c.name)=lower(?) and lower(j.title)=lower(?))",(j.url,name,j.title)).fetchone():
+        if canonical in urls or key in seen or db.execute("select 1 from jobs j join companies c on c.id=j.company_id where (lower(c.name)=lower(?) and lower(j.title)=lower(?))",(name,j.title)).fetchone():
             counts["existing_or_duplicate"]+=1
             continue
+        urls.add(canonical)
         seen.add(key)
         grouped[source,token,name].append((row,j))
     for (source,token,name),items in grouped.items():
@@ -64,9 +73,9 @@ async def sync(db,poller,log=print):
     log(str(ingest(db,found)))
     now=datetime.now(UTC)
     with db:
-        stale=db.execute("""SELECT j.id FROM jobs j JOIN companies c ON c.id=j.company_id
+        stale=db.execute("""SELECT j.url FROM jobs j JOIN companies c ON c.id=j.company_id
             LEFT JOIN vacancy_checks v ON v.job_id=j.id
-            WHERE c.ats IN ('getonbrd','himalayas','wwr') AND c.active
+            WHERE c.ats IN ('getonbrd','himalayas','wwr','hn','remotive') AND c.active
             AND j.status NOT IN ('submitted','skipped') AND
             (v.state IS NULL OR (v.state='active' AND v.checked_at<?))""",
             ((now-timedelta(hours=24)).isoformat(),)).fetchall()

@@ -10,7 +10,7 @@ import yaml
 from backend.settings import ROOT, settings
 from pydantic import TypeAdapter
 
-from backend.ats import Board, Poller
+from backend.ats import Board, Poller, canonical_url
 from backend import vacancies
 
 
@@ -35,7 +35,10 @@ def seed(db):
         yaml.safe_load(settings.companies_config_path.read_text(encoding="utf8")))
     boards=[b for b in boards if not blocked(b.model_dump(),policy)]
     with db:
-        db.execute("UPDATE companies SET active=0 WHERE ats NOT IN ('wwr','getonbrd','himalayas')")
+        from backend.ats.feeds import FEEDS, OPTIONAL
+        active = [n for n in FEEDS if OPTIONAL.get(n, True)]
+        db.execute("UPDATE companies SET active=0 WHERE ats NOT IN (" +
+                   ",".join("?" for _ in active) + ")", active)
         db.executemany("""INSERT INTO companies(name,ats,board_token,active)
             VALUES(:name,:ats,:board_token,:active)
             ON CONFLICT(ats,board_token) DO UPDATE SET name=excluded.name,active=excluded.active""",
@@ -43,7 +46,7 @@ def seed(db):
     return [b for b in boards if b.active]
 
 
-def save(db, board, jobs, now, *, complete=False):
+def save(db, board, jobs, now, *, complete=False, known_urls=None):
     jobs = list(jobs)
     company, last = db.execute("SELECT id,last_poll_at FROM companies WHERE ats=? AND board_token=?",
                                (board.ats, board.board_token)).fetchone()
@@ -69,6 +72,11 @@ def save(db, board, jobs, now, *, complete=False):
                     WHERE company_id=:company AND external_id=:external_id AND status<>'submitted'""", values)
                 updated += 1
             else:
+                if known_urls is not None:
+                    key = canonical_url(job.url)
+                    if key in known_urls:
+                        continue
+                    known_urls.add(key)
                 db.execute("""INSERT INTO jobs(company_id,external_id,title,location,url,description,
                     published_at,content_hash,first_seen_at) VALUES(:company,:external_id,:title,
                     :location,:url,:description,:published_at,:digest,:seen)""", values)
@@ -82,6 +90,7 @@ async def run(tokens, smoke):
     db = database()
     boards = seed(db)
     successful = set()
+    known_urls = {canonical_url(url) for url, in db.execute("SELECT url FROM jobs WHERE url IS NOT NULL")}
     async with httpx.AsyncClient(timeout=40) as client:
         poller = Poller(client)
 
@@ -93,10 +102,10 @@ async def run(tokens, smoke):
                 vacancies.failed_board(db,b,now)
                 print(b.name, "ERROR", str(exc)[:180], flush=True)
                 return
-            added, changed = save(db, b, jobs, now, complete=True)
+            added, changed = save(db, b, jobs, now, complete=True, known_urls=known_urls)
             if smoke:
                 before = db.total_changes
-                assert save(db, b, jobs, now) == (0, 0)
+                assert save(db, b, jobs, now, known_urls=known_urls) == (0, 0)
                 assert db.total_changes == before + 1  # Only the poll timestamp
             if jobs:
                 successful.add(b.ats)

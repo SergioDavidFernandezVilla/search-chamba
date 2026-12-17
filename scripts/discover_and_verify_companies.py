@@ -1,15 +1,34 @@
-"""Run with python -m scripts.discover_and_verify_companies [--reuse]."""
+"""Run with python -m scripts.discover_and_verify_companies [--reuse | --feeds]."""
 import asyncio,sys,json,re
 from pathlib import Path
 from urllib.parse import urlsplit
 import httpx,yaml
 from backend.ats import Board,Poller
 from backend.pipeline.ghost_filter import blocked,rules
-from backend.pipeline.geo_prefilter import target
+from backend.pipeline.geo_prefilter import target, incompatible
 
 hosts=dict(zip("jobs.ashbyhq.com job-boards.greenhouse.io boards.greenhouse.io jobs.lever.co apply.workable.com jobs.smartrecruiters.com".split(),"ashby greenhouse greenhouse lever workable smartrecruiters".split()))
 cache=Path("artifacts/boardsB")
 cache.mkdir(parents=True,exist_ok=True)
+def feed_candidates(rows, policy):
+    from backend.pipeline.ghost_filter import norm
+    allowed={norm(line) for line in Path("config/feed_products.txt").read_text(encoding="utf8").splitlines()}
+    seen=set()
+    for _,name,job in rows:
+        if norm(name) not in allowed or blocked(dict(job.model_dump(),company=name),policy):
+            continue
+        for link in re.findall(r"https://[a-zA-Z0-9.-]+/[a-zA-Z0-9_.-]+(?=[/?#\s]|$)",job.url+" "+job.description):
+            url=urlsplit(link)
+            ats=hosts.get(url.hostname)
+            token=url.path[1:]
+            if ats not in ("greenhouse","ashby","lever") or not re.fullmatch(r"[\w-][\w.-]*",token):
+                continue
+            key=(ats,token.lower())
+            if key not in seen:
+                seen.add(key)
+                yield Board(name=name,ats=ats,board_token=token,active=True)
+
+
 async def main():
     boards={}
     policy=rules()
@@ -26,7 +45,28 @@ async def main():
     boards={k:b for k,b in boards.items() if k in labels}
     async with httpx.AsyncClient(timeout=35) as client:
         p=Poller(client)
+        if "--feeds" in sys.argv:
+            from backend.ats.feeds import gather
+            # Report only. A link in a description is not proof of board ownership.
+            known={(b.ats,b.board_token.lower()) for b in boards.values()}
+            for b in feed_candidates(await gather(p),policy):
+                if (b.ats,b.board_token.lower()) in known or blocked(b.model_dump(),policy):
+                    continue
+                try:
+                    jobs=await p.fetch(b)
+                except (httpx.HTTPError,ValueError,KeyError,TypeError) as exc:
+                    print("ERROR",b.ats,b.board_token,type(exc).__name__)
+                    continue
+                matches=[j for j in jobs if target(j.title)
+                         and re.search(r"(?<!new )\b(m[eé]xico|mx|latam|latin america|americas|worldwide|anywhere)\b",j.location,re.I)
+                         and not incompatible(j.location,j.description)
+                         and not blocked(dict(j.model_dump(),company=b.name),policy)]
+                if matches:
+                    print("CANDIDATE",b.name,b.ats,b.board_token,len(matches),matches[0].url)
+            return
         async def check(b):
+            if not b.active:
+                return b
             if blocked(b.model_dump(),policy): return
             file=cache/(b.ats+"-"+b.board_token+".json")
             try:

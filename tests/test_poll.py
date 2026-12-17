@@ -13,13 +13,18 @@ class Tests(unittest.IsolatedAsyncioTestCase):
     async def test_remote(self):
         def reply(request):
             self.assertEqual(request.url.params["includeCompensation"], "true")
+            base=dict(title="Developer",location="London",applyUrl="https://example.org",descriptionPlain="")
             return httpx.Response(200, json={"jobs": [
-                {"isRemote": True, "workplaceType": "Hybrid"},
-                {"isRemote": True}
+                dict(base,id="1",isRemote=True,workplaceType="Hybrid"),
+                dict(base,id="2",secondaryLocations=[{"location":"Remote - Mexico"}]),
+                dict(base,id="3",isRemote=True,isListed=False),
+                dict(base,id="4",workplaceType="OnSite")
             ]})
         async with httpx.AsyncClient(transport=httpx.MockTransport(reply)) as client:
             board = Board(name="Test", ats="ashby", board_token="test", active=True)
-            self.assertEqual(await Poller(client).fetch(board), [])
+            jobs=await Poller(client).fetch(board)
+            self.assertEqual([j.external_id for j in jobs],["1","2"])
+            self.assertIn("Mexico",jobs[1].location)
 
     def test_history(self):
         with TemporaryDirectory() as temp:
