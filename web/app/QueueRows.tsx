@@ -2,7 +2,16 @@ import type { Job } from './jobTypes'
 import { Bookmark, Globe2 } from 'lucide-react'
 import { availability } from './Discards'
 import { decisions } from './Requirements'
-export const boards = ['greenhouse', 'lever', 'ashby', 'workable', 'smartrecruiters', 'recruitee', 'pinpoint', 'teamtailor']
+export const boards = [
+  'greenhouse',
+  'lever',
+  'ashby',
+  'workable',
+  'smartrecruiters',
+  'recruitee',
+  'pinpoint',
+  'teamtailor',
+]
 export function age(j: Job) {
   const hours = Math.max(
     0,
