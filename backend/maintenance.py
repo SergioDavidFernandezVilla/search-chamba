@@ -115,11 +115,12 @@ async def validate(db, rows, client, log):
                     for job in await poller.fetch(board):
                         found[job.external_id] = job
                 else:
+                    from backend.ats import canonical_url
                     from backend.ats.feeds import read, FEEDS
                     if ats not in FEEDS:
                         raise ValueError("Fuente desconocida")
                     async for _,job in read(poller,ats):
-                        found[job.external_id,job.url] = job
+                        found[job.external_id,canonical_url(job.url)] = job
             missing = "missing" if ats in vacancies.FULL else "partial"
         except (httpx.HTTPError,ParseError,ValueError,KeyError,TypeError,OSError,TimeoutError):
             missing = "error"
@@ -130,9 +131,11 @@ async def validate(db, rows, client, log):
                 if not pending(db,key,revision(row)):
                     counts["omitidas"] += 1
                     continue
-                match = found.get(row["external_id"] if ats in vacancies.DIRECT else (row["external_id"],row["url"]))
+                match = found.get(row["external_id"] if ats in vacancies.DIRECT else (row["external_id"],canonical_url(row["url"])))
                 signal = missing
                 if match:
+                    if ats not in vacancies.DIRECT:
+                        match = match.model_copy(update={"url":row["url"]})
                     digest = hashlib.sha256(match.model_dump_json().encode()).hexdigest()
                     signal = "seen" if digest==row["content_hash"] else "changed"
                 if signal=="changed":

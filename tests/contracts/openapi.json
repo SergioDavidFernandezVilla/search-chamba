@@ -177,7 +177,10 @@
               "lever",
               "ashby",
               "workable",
-              "smartrecruiters"
+              "smartrecruiters",
+              "recruitee",
+              "pinpoint",
+              "teamtailor"
             ],
             "title": "Ats",
             "type": "string"

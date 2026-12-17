@@ -1,7 +1,7 @@
 import unittest
 import httpx
 from backend.ats import Board,Poller
-from backend.ats.feeds import read
+from backend.ats.feeds import read,CATEGORIES
 from backend.pipeline.geo_prefilter import incompatible,target
 
 class Geography(unittest.TestCase):
@@ -32,7 +32,7 @@ class Geography(unittest.TestCase):
 
 class Sources(unittest.IsolatedAsyncioTestCase):
     async def fetch(self,name,*responses):
-        values=iter(responses)
+        values=iter(responses*len(CATEGORIES) if name=="getonbrd" else responses)
         def handler(req):
             v=next(values)
             return httpx.Response(200,**({"content":v} if isinstance(v,bytes) else {"json":v}))
@@ -69,3 +69,40 @@ class Sources(unittest.IsolatedAsyncioTestCase):
     async def test_wwr(self):
         xml=b"<rss><item><title>Acme: Engineer</title><guid>1</guid><link>https://example.org</link><pubDate>Thu, 19 Nov 2026 16:12:15 +0000</pubDate></item></rss>"
         await self.fetch("wwr",xml,b"<rss/>",b"<rss/>")
+
+
+    async def test_remote_regions(self):
+        from unittest.mock import AsyncMock,patch
+        from backend.ats.sources import direct
+        p=AsyncMock()
+        rows=[dict(id=str(i),name="Developer",location=dict(country="us",city=city,remote=True),
+                   releasedDate="2026-12-10T00:00:00Z") for i,city in enumerate(["Americas","Global","Austin"])]
+        detail=dict(postingUrl="https://example.org",jobAd=dict(sections={}))
+        p.get.side_effect=[dict(totalFound=3,content=rows),detail,detail]
+        with patch("backend.ats.sources.country",return_value="MX"):
+            jobs=await direct(p,Board(ats="smartrecruiters",name="A",board_token="a",active=True))
+        self.assertNotIn("country",p.get.await_args_list[0].kwargs)
+        self.assertEqual([j.external_id for j in jobs],["0","1"])
+
+    def test_candidates_and_duplicates(self):
+        from backend.ats import Job,canonical_url
+        from backend.ingest import ingest
+        from backend.poll import database
+        from scripts.discover_and_verify_companies import feed_candidates
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        url="https://jobs.lever.co/product/123?id=5"
+        job=Job(external_id="1",title="Developer",location="Mexico",published_at=None,
+                description="https://jobs.ashbyhq.com/team/1 https://boards.greenhouse.io/acme/jobs/2",
+                url=url+"&UTM_source=a")
+        self.assertEqual(canonical_url(job.url),url)
+        rows=[("himalayas","Dropbox",job),("wwr","Dropbox",job.model_copy(
+            update=dict(external_id="2",title="Software Engineer",url=url)))]
+        self.assertEqual({b.board_token for b in feed_candidates(rows,{})},{"team","acme","product"})
+        with TemporaryDirectory() as temp:
+            db=database(Path(temp)/"jobs.db")
+            try:
+                self.assertEqual(ingest(db,rows)["inserted"],1)
+                self.assertEqual(ingest(db,rows[1:])["inserted"],0)
+            finally:
+                db.close()

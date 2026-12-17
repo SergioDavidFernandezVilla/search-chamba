@@ -1,6 +1,8 @@
 import asyncio
 from backend.settings import settings
 import random
+import re
+from urllib.parse import urlsplit, unquote_plus
 from collections import defaultdict
 from datetime import UTC, datetime
 from typing import Literal
@@ -9,9 +11,17 @@ import httpx
 from pydantic import BaseModel, Field, AwareDatetime
 
 
+def canonical_url(url):
+    """Keep application identifiers and signed query values intact."""
+    parts = urlsplit(url)
+    query = "&".join(pair for pair in parts.query.split("&")
+                     if not unquote_plus(pair.partition("=")[0]).lower().startswith("utm_"))
+    return parts._replace(query=query, netloc=parts.netloc.lower()).geturl()
+
+
 class Board(BaseModel):
     name: str
-    ats: Literal["greenhouse", "lever", "ashby","workable","smartrecruiters"]
+    ats: Literal["greenhouse", "lever", "ashby","workable","smartrecruiters","recruitee","pinpoint","teamtailor"]
     board_token: str = Field(pattern=r"^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$")
     active: bool
     reputation_tier: Literal["tier1_product","tier2_remote_tech","vetted_consultancy"] | None = None
@@ -27,6 +37,22 @@ class Job(BaseModel):
     published_at: AwareDatetime | None
 
 
+def ashby_locations(job):
+    locations = [job.get("location") or ""]
+    remote = job.get("isRemote") or job.get("workplaceType") == "Remote"
+    for entry in job.get("secondaryLocations") or []:
+        if isinstance(entry, str):
+            locations.append(entry)
+        else:
+            locations.append(entry.get("location") or entry.get("name") or "")
+            remote = remote or entry.get("isRemote") or entry.get("workplaceType") == "Remote"
+    label = "; ".join(dict.fromkeys(filter(None, locations)))
+    if re.search(r"\bremote\b", label, re.I):
+        return label
+    if remote:
+        return "Remote " + label
+
+
 class Poller:
     def __init__(self, client: httpx.AsyncClient):
         self.client = client
@@ -34,13 +60,13 @@ class Poller:
         self.locks = defaultdict(asyncio.Lock)
         self.interval = settings.ats_interval
 
-    async def get(self, url, *, rss=False, **params):
+    async def get(self, url, *, rss=False, attempts=3, **params):
         async with self.locks[httpx.URL(url).host]:
-            for attempt in range(3):
+            for attempt in range(attempts):
                 await asyncio.sleep(self.interval + random.uniform(.05, .35))
                 async with self.slots:
                     response = await self.client.get(url, params=params)
-                if response.status_code not in (429, 502, 503, 504) or attempt == 2:
+                if response.status_code not in (429, 502, 503, 504) or attempt == attempts-1:
                     response.raise_for_status()
                     if response.status_code != 200:
                         raise ValueError(response.status_code)
@@ -58,7 +84,7 @@ class Poller:
             questions="true")
 
     async def fetch(self, board: Board):
-        if board.ats in ("workable","smartrecruiters"):
+        if board.ats in ("workable","smartrecruiters","recruitee","pinpoint","teamtailor"):
             from .sources import direct
             return await direct(self,board)
         token = board.board_token
@@ -80,8 +106,7 @@ class Poller:
                         if j.get("createdAt") else None) for j in data]
         data = await self.get(f"https://api.ashbyhq.com/posting-api/job-board/{token}",
                               includeCompensation="true")
-        return [Job(external_id=j["id"], title=j["title"], location=j["location"],
+        return [Job(external_id=j["id"], title=j["title"], location=location,
                     url=j["applyUrl"], description=j["descriptionPlain"],
                     published_at=j.get("publishedAt"))
-                for j in data["jobs"] if j.get("workplaceType") == "Remote"
-                and j.get("isListed", True)]
+                for j in data["jobs"] if j.get("isListed", True) and (location := ashby_locations(j))]

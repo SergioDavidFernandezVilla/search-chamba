@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from fastapi import HTTPException
 
 FULL = {"lever","greenhouse","workable"}
-DIRECT = FULL | {"ashby","smartrecruiters"}
+DIRECT = FULL | {"ashby","smartrecruiters","recruitee","pinpoint","teamtailor"}
 SOFT = {"unrelated_role","talent_pool","ai_training_gig","ghost_job_suspected",
         "repost_loop","consultancy_limit"}
 
@@ -147,12 +147,13 @@ async def check(db,key,poller,now=None):
             board=Board(name=name,ats=ats,board_token=token,active=True)
             found=await poller.fetch(board)
             match=next((j for j in found if j.external_id==external),None)
-        elif ats in ("wwr","getonbrd","himalayas"):
+        elif ats in ("wwr","getonbrd","himalayas","hn","remotive"):
+            from backend.ats import canonical_url
             from backend.ats.feeds import read
             match=None
             async for _,j in read(poller,ats):
-                if j.external_id==external and j.url==url:
-                    match=j
+                if j.external_id==external and canonical_url(j.url)==canonical_url(url):
+                    match=j.model_copy(update={"url":url})
                     break
         else:
             raise HTTPException(409,"Fuente sin verificador.")
