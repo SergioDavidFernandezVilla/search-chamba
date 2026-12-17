@@ -9,7 +9,7 @@ import yaml
 from backend.settings import ROOT, settings
 from .geo_prefilter import GEO, incompatible, target
 
-BLOCKLIST = ROOT / "config/blocklist.example.yaml"
+BLOCKLIST = getattr(settings, "blocklist_path", ROOT / "config/blocklist.example.yaml")
 GHOST = {"talent_pool","ai_training_gig","ghost_job_suspected","repost_loop","custom_blocked"}
 
 
@@ -50,7 +50,7 @@ def dates(job):
             yield dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
-def reject(job, profile=None, *, policy=None, now=None, geo=True):
+def reject(job, profile=None, *, policy=None, now=None, geo=True, country_code=None):
     reason=blocked(job,policy)
     if reason:
         return reason
@@ -74,12 +74,15 @@ def reject(job, profile=None, *, policy=None, now=None, geo=True):
         return "unrelated_role"
     if "unrelated_role" not in waived and not target(title):
         return "unrelated_role"
-    if geo and (incompatible(job.get("location"),clean(job.get("description"))) or incompatible("",title)):
+    from backend.preferences import mexico
+    if geo and (country_code=="MX" if country_code else mexico(profile)) and (incompatible(job.get("location"),clean(job.get("description"))) or incompatible("",title)):
         return GEO
 
 
-def rank(job):
+def rank(job,code="MX"):
     loc=norm(job.get("location"))
+    if code!="MX":
+        return 0 if code.casefold() in loc.split() else 1
     for i,pattern in enumerate((r"m[eé]xico|mx",r"latam|latin america|am[eé]rica latina",r"americas",r"global|worldwide|anywhere")):
         if re.search(r"\b("+pattern+r")\b",loc):
             return i
@@ -89,13 +92,15 @@ def rank(job):
 def classify(rows, now=None, policy=None, geo=True):
     now=now or datetime.now(UTC)
     policy=rules() if policy is None else policy
+    from backend.preferences import country
+    code=country()
     groups=defaultdict(list)
     reasons={}
     loops=defaultdict(list)
     duplicates={}
     for j in rows:
         key=j["id"]
-        reason=reject(j,policy=policy,now=now,geo=geo)
+        reason=reject(j,policy=policy,now=now,geo=geo,country_code=code)
         if reason:
             reasons[key]=reason
         if j.get("_paused"):
@@ -105,7 +110,7 @@ def classify(rows, now=None, policy=None, geo=True):
         groups[j["company_id"],description or key].append(j)
     for group in groups.values():
         if len({norm(j["location"]) for j in group})>1:
-            best=min(group,key=lambda j:(rank(j),j["id"]))
+            best=min(group,key=lambda j:(rank(j,code),j["id"]))
             for j in group:
                 if j!=best:
                     duplicates[j["id"]]=best["id"]
@@ -120,17 +125,19 @@ def classify(rows, now=None, policy=None, geo=True):
     return reasons,duplicates
 
 
-def consultancy_rank(job):
+def consultancy_rank(job,code="MX"):
     secondary=re.search(r"\b(support|soporte|SAP|business developer|QA)\b",job["title"],re.I)
-    return (bool(secondary),rank(job))
+    return (bool(secondary),rank(job,code))
 
 
 def decisions(rows,*,geo=True):
     reasons,duplicates=classify(rows,geo=geo)
     consultants={b["name"].casefold() for b in yaml.safe_load(settings.companies_config_path.read_text(encoding="utf8"))
                  if b.get("category")=="vetted_consultancy"}
+    from backend.preferences import country
+    code=country()
     slots=defaultdict(int)
-    for j in sorted(sorted(rows,key=lambda r:r["published_at"] or "",reverse=True),key=consultancy_rank):
+    for j in sorted(sorted(rows,key=lambda r:r["published_at"] or "",reverse=True),key=lambda j:consultancy_rank(j,code)):
         name=j["company"].casefold()
         if not j.get("_paused") and name in consultants and j["id"] not in reasons and j["id"] not in duplicates and j["status"] not in ("submitted","skipped"):
             slots[name]+=1

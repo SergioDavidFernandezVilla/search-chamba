@@ -1,6 +1,7 @@
 """Deterministic checks shared by evaluation, retries and the dashboard."""
 from datetime import UTC, datetime
 from typing import Literal
+import re
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -15,6 +16,21 @@ class Requirement(BaseModel):
     explanation: str
 
 
+TECH = (r"(?:JavaScript|Java|Golang|Go|Python|AWS|GCP|Azure|Google Cloud Platform|TypeScript|"
+        r"React(?:\.js)?|Rust|Scala|Ruby|Node\.?js|C\+\+|C#|Postgres(?:ql)?|MySQL|Vulkan|"
+        r"WebGPU|FastAPI|Kotlin|PHP|Swift|Docker|Kubernetes|K8s|Terraform|Redis|Angular|Vue|"
+        r"GraphQL|REST(?:ful)?|\.NET|CSS|HTML|Django|Flask|Kafka|Spark|MongoDB|Linux|SQL)")
+SEP = r"(?:\s*(?:and/or|/|\bor\b|\bo\b)\s*)"
+GROUP = re.compile(r"(?<!\w)"+TECH+"(?:"+SEP+TECH+r")*(?!\w)",re.I)
+ALIASES = {"golang":"go","google cloud platform":"gcp","k8s":"kubernetes",
+           "postgres":"postgresql","nodejs":"node.js","react.js":"react","restful":"rest"}
+
+
+def technologies(text):
+    for group in GROUP.finditer(text):
+        yield {ALIASES.get(term,term) for term in re.split(SEP,group.group().casefold())}
+
+
 def audit(requirements, sources, verified_ids):
     checked = []
     for req in requirements:
@@ -23,6 +39,12 @@ def audit(requirements, sources, verified_ids):
         valid = bool(quote) and any(quote in source for source in sources)
         ids = list(dict.fromkeys(i for i in req.evidence_ids if i in verified_ids))
         status = req.status
+        if status in ("met","equivalent") and req.kind != "contract":
+            from .semantics import verify
+            ids,link = verify(req,ids,verified_ids,technologies) if isinstance(verified_ids,dict) else ([], "unsupported")
+            entry["evidence_relation"]=link
+            if not ids:
+                entry["explanation"] = "Revisa la evidencia. Los logros citados no acreditan el requisito completo."
         if req.kind == "contract":
             # A work sample cannot establish availability or legal eligibility.
             ids = []
@@ -46,36 +68,62 @@ def assessment(analysis):
     if not requirements:
         unknown.append("Sin evaluación detallada de requisitos")
     technical = [r for r in requirements if r["kind"] != "contract"]
-    supported = sum(r["status"] in ("met","equivalent") for r in technical)
+    weights = {"mandatory":4,"preferred":2,"learnable":1}
+    total = sum(weights.get(r["kind"],1) for r in technical)
+    supported = sum(weights.get(r["kind"],1) for r in technical if r["status"] in ("met","equivalent"))
     return {
         "blockers": list(dict.fromkeys(missing)),
         "pending": list(dict.fromkeys(unknown)),
-        "coverage": round(100 * supported / len(technical)) if technical else None,
+        "coverage": round(100 * supported / total) if total else None,
         "decision": "blocked" if missing else "review" if unknown else "clear",
     }
 
 
-def priority(job, analysis, threshold, now=None):
-    result = assessment(analysis)
-    decision = result["decision"]
-    if job.get("remote_eligible") == "incompatible":
-        decision = "blocked"
-    elif decision == "clear" and job.get("remote_eligible") not in ("confirmed", "likely"):
-        decision = "review"
-    elif decision == "clear" and job["match_score"] < max(75, threshold):
-        decision = "below"
+def outdated(analysis):
+    from backend.history import VERSION
+    return (not isinstance(analysis.get("requirements"),list)
+            or analysis.get("algorithm", VERSION) != VERSION)
+
+
+def age_bonus(published, seen, now=None):
     now = now or datetime.now(UTC)
     freshness = 0
-    for key in ("published_at", "first_seen_at"):
+    for value in (published, seen):
+        if not value:
+            continue
         try:
-            stamp = datetime.fromisoformat(job.get(key) or "")
+            stamp = datetime.fromisoformat(value)
             age = (now - (stamp if stamp.tzinfo else stamp.replace(tzinfo=UTC))).total_seconds()/3600
         except ValueError:
             continue
         if age >= 0:
             freshness = 10 if age < 24 else 7 if age < 72 else 4 if age < 168 else 0
             break
-    value = round(.7 * job["match_score"] + .2 * (result["coverage"] or 0) + freshness)
-    return {**result, "decision": decision, "priority": value if decision == "clear" else None,
-            "freshness": freshness, "threshold": max(75, threshold)}
+    return freshness
+
+
+def base_score(score,coverage):
+    return .7 * score + .2 * (coverage or 0)
+
+
+def priority(job, analysis, threshold, now=None):
+    result = assessment(analysis)
+    decision = result["decision"]
+    if job.get("status") in ("scored","ready_for_review") and outdated(analysis):
+        decision = "blocked" if job.get("remote_eligible")=="incompatible" else "review"
+        result.update(needs_reevaluation=True, blockers=[], pending=["Evaluación anterior. Reevalúa antes de preparar el CV."])
+    elif job.get("remote_eligible") == "incompatible":
+        decision = "blocked"
+    elif decision == "clear" and job.get("remote_eligible") not in ("confirmed", "likely"):
+        decision = "review"
+    elif decision == "clear" and job["match_score"] < threshold:
+        decision = "below"
+    freshness = age_bonus(job.get("published_at"), job.get("first_seen_at"), now)
+    from backend.settings import settings
+    prioritize = decision in ("clear","below") and job["match_score"] >= getattr(settings,"priority_score",75)
+    value = round(base_score(job["match_score"],result["coverage"]) + freshness)
+    return {**result, "decision": decision, "priority": value if prioritize else None,
+            "freshness": freshness, "threshold": threshold,
+            "visible_floor": getattr(settings,"visible_score",55), "review_floor": getattr(settings,"review_score",60),
+            "priority_floor": getattr(settings,"priority_score",75)}
 

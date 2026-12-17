@@ -77,8 +77,8 @@ class Flow(unittest.IsolatedAsyncioTestCase):
                           evidence_ids=["b"],missing_facts=[]))
             fake["backend.pipeline.scoring"]=Obj(ask=ask)
             with patch.dict(sys.modules,fake):
-                sys.modules.pop("backend.api",None)
-                from backend.api import app
+                from api_isolation import isolated_app
+                app = isolated_app()
                 async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
                         headers={"X-Chamba":"1"},base_url="http://testserver") as client:
                     url="/jobs/1"

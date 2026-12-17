@@ -46,6 +46,18 @@ class Preflight(unittest.IsolatedAsyncioTestCase):
         with self.db as db:
             db.execute("UPDATE applications SET drafted_answers_json=?",(json.dumps(answers),))
 
+    def test_email_approval(self):
+        self.profile.personal={"email":"base@example.org"}
+        initial=self.inspect()
+        with self.db as db:
+            db.execute("INSERT INTO mail_choices VALUES(1,'form','other@example.org')")
+        changed=self.inspect()
+        self.assertNotEqual(initial["revision"],changed["revision"])
+        self.assertTrue(any("correos" in w for w in changed["warnings"]))
+        with self.db as db:
+            db.execute("INSERT INTO mail_choices VALUES(1,'cv','other@example.org')")
+        self.assertTrue(any("correo del CV" in e for e in self.inspect()["errors"]))
+
     def test_revisions(self):
         first=self.inspect()
         self.assertFalse(first["errors"])
@@ -102,8 +114,8 @@ class Preflight(unittest.IsolatedAsyncioTestCase):
         fake["backend.autofill.runner"].trusted=lambda *_:True
         fake["backend.pipeline.scoring"]=type("Score",(),{"band":staticmethod(lambda _: "priority")})
         with patch.dict(sys.modules,fake):
-            sys.modules.pop("backend.api",None)
-            from backend.api import app
+            from api_isolation import isolated_app
+            app = isolated_app()
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
                     headers={"X-Chamba":"1"},base_url="http://testserver/jobs/1/") as client:
                 first=(await client.post("final-review")).json()

@@ -62,7 +62,7 @@ def evaluate(job, analysis, projects, raw):
     location = -3 if job["remote_eligible"]=="likely" else 0
     priority = round(.6*analysis["priority"] + .4*score) + access + location
     if location:
-        action = "Confirma el trabajo remoto desde México"
+        action = "Confirma el trabajo remoto desde tu país"
     elif shown < matched:
         action = "Revisa los logros que faltan en el CV"
     elif supported < shown:

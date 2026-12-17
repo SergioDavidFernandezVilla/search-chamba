@@ -33,6 +33,10 @@ def decide_job(db, job_id, status, notes, folder=None, threshold=75):
         submitted_at=coalesce(applications.submitted_at,excluded.submitted_at)""",
         (job_id, notes, sent))
     if sent and row[0] != "submitted":
+        from backend.identities import resolve
+        for purpose,email in resolve(db,job_id,"").items():
+            if email:
+                db.execute("INSERT OR IGNORE INTO mail_choices VALUES(?,?,?)",(job_id,purpose,email))
         capture(db, job_id, sent, folder, include_cv=row[0] in ("ready_for_review", "skipped"),
                 threshold=threshold)
     if sent:
@@ -48,7 +52,8 @@ def record(db, job_id, event):
         raise HTTPException(422, "El motivo solo corresponde a un rechazo.")
     if event.stage in ("hired", "rejected", "withdrawn") and event.next_action.strip():
         raise HTTPException(422, "Una candidatura cerrada no admite pendientes.")
-    db.execute("BEGIN IMMEDIATE")
+    if not db.in_transaction:
+        db.execute("BEGIN IMMEDIATE")
     row = db.execute("""SELECT a.submitted_at, coalesce(max(e.id),0)
         FROM applications a JOIN jobs j ON j.id=a.job_id
         LEFT JOIN application_events e ON e.job_id=a.job_id
@@ -73,6 +78,7 @@ def applications(db):
         coalesce(json_extract(s.snapshot_json,'$.ats'),c.ats) ats,
         coalesce(json_extract(s.snapshot_json,'$.analysis'),j.llm_rationale_json) llm_rationale_json,
         a.submitted_at,a.notes,a.selected_bullets_json,s.pdf_sha256,
+        json_extract(s.snapshot_json,'$.bullet_ids') frozen_bullets,
         s.job_id IS NOT NULL AS archived,coalesce(l.channel,'unknown') channel,
         coalesce(l.referral,'none') referral FROM jobs j
         LEFT JOIN job_channels l ON l.job_id=j.id
@@ -83,9 +89,17 @@ def applications(db):
         analysis = json.loads(item.pop("llm_rationale_json") or "{}")
         item["track"] = analysis.get("track")
         item["positioning"] = (analysis.get("cv_report") or {}).get("positioning")
+        item["archived_pdf"] = bool(item["pdf_sha256"])
         item["cv_version"] = (item.pop("pdf_sha256") or (analysis.get("cv_report") or {}).get("sha256",""))[:12] or None
         selection = item.pop("selected_bullets_json")
         item["selection"] = hashlib.sha256(selection.encode()).hexdigest()[:10] if selection else None
+        frozen = item.pop("frozen_bullets")
+        bullets = frozen if item["archived"] else selection
+        try:
+            ids = json.loads(bullets or "[]")
+        except (ValueError, TypeError):
+            ids = []
+        item["cv_bullets"] = [v for v in ids if isinstance(v,str)] if isinstance(ids,list) else []
         item["events"] = []
         result[row["id"]] = item
     for event in db.execute("SELECT * FROM application_events ORDER BY id DESC"):
