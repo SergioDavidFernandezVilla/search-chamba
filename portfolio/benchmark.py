@@ -1,19 +1,32 @@
-"""Reproducible local microbenchmark of the synthetic outcome aggregation."""
+"""Repeatable SQLite benchmarks on the portfolio fixture, without external services."""
+from datetime import UTC, datetime
+import platform
+import sqlite3
 import statistics
 import time
+from contextlib import closing
+
 from backend import learning
 from backend.fixtures import seed
 
-db = seed()
-try:
-    stats = learning.report(db)
-    assert stats["overall"]["total"] == 36
-    elapsed = []
-    for _ in range(500):
-        start = time.perf_counter_ns()
-        learning.report(db)
-        elapsed.append((time.perf_counter_ns()-start)/1_000_000)
-    print(f"SQLite, 36 applications, 500 runs: median {statistics.median(elapsed):.3f} ms, "
-          f"p95 {sorted(elapsed)[474]:.3f} ms")
-finally:
-    db.close()
+
+def main():
+    now = datetime(2026, 5, 1, 12, tzinfo=UTC)
+    print(f"{platform.system()} {platform.machine()}, Python {platform.python_version()}, SQLite {sqlite3.sqlite_version}")
+    with closing(seed(now)) as db:
+        assert learning.report(db,now=now)["overall"]["total"] == 36
+        for days in (30, 90, 180):
+            def report():
+                return learning.report(db,days=days,now=now)
+            expected = report()
+            elapsed = []
+            for _ in range(500):
+                start = time.perf_counter_ns()
+                actual = report()
+                elapsed.append((time.perf_counter_ns()-start)/1_000_000)
+                assert actual == expected
+            print(f"| {days} | {expected['overall']['total']} | {statistics.median(elapsed):.3f} | {sorted(elapsed)[474]:.3f} |")
+
+
+if __name__=="__main__":
+    main()

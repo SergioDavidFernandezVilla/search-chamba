@@ -143,8 +143,7 @@ def get_job_details(job_id: JobId) -> dict[str, Any]:
     with reader() as db:
         result = describe(lookup(db, job_id), True)
         if result["status"] == "submitted":
-            row = db.execute("SELECT id,stage FROM application_events WHERE job_id=? ORDER BY id DESC LIMIT 1",
-                             (job_id,)).fetchone()
+            row = db.execute("SELECT id,stage FROM application_events WHERE job_id=? ORDER BY id DESC LIMIT 1", (job_id,)).fetchone()
             result.update(application_revision=row[0] if row else 0, application_stage=row[1] if row else "submitted")
         return result
 

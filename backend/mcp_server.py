@@ -28,9 +28,11 @@ def build_server(port=8765, public_host=None, *, writes=False):
     server = FastMCP(
         "search_chamba",
         instructions=(
-            "Escribe solo por petición explícita y aprobación local. " if writes
+            "Escribe solo por petición explícita y aprobación local. "
+            if writes
             else "Consulta local de vacantes, sin operaciones de escritura. "
-        ) + INSTRUCTIONS,
+        )
+        + INSTRUCTIONS,
         host="127.0.0.1",
         port=port,
         stateless_http=True,
@@ -44,9 +46,14 @@ def build_server(port=8765, public_host=None, *, writes=False):
         server.tool(annotations=annotations, structured_output=True)(tool)
     if writes:
         from backend.mcp_writes import WRITES
+
         for tool in WRITES:
-            flags = ToolAnnotations(readOnlyHint=False, destructiveHint=tool.__name__ != "save_job",
-                                    idempotentHint=tool.__name__ == "save_job", openWorldHint=False)
+            flags = ToolAnnotations(
+                readOnlyHint=False,
+                destructiveHint=tool.__name__ != "save_job",
+                idempotentHint=tool.__name__ == "save_job",
+                openWorldHint=False,
+            )
             server.tool(annotations=flags, structured_output=True)(tool)
     return server
 
