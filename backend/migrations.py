@@ -2,7 +2,7 @@
 import sqlite3
 from pathlib import Path
 
-VERSION = 8
+VERSION = 10
 
 
 def execute_schema(db, sql):
@@ -95,6 +95,23 @@ def inbox(db):
         contact INTEGER NOT NULL REFERENCES contacts(id) ON DELETE CASCADE)""")
 
 
+def cv_reports(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS tailored_cv_reports(
+        version_id INTEGER PRIMARY KEY REFERENCES cv_versions(id) ON DELETE CASCADE,
+        revision TEXT NOT NULL, report TEXT NOT NULL)""")
+
+
+def ats2(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS ats_documents(
+        version_id INTEGER PRIMARY KEY REFERENCES tailored_cv_reports(version_id) ON DELETE CASCADE,
+        docx BLOB NOT NULL, digest TEXT NOT NULL, packet TEXT NOT NULL,
+        reviewer TEXT, critique TEXT, reviewed_at TEXT)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS ats_outcomes(
+        job_id INTEGER PRIMARY KEY REFERENCES applications(job_id) ON DELETE CASCADE,
+        version_id INTEGER NOT NULL REFERENCES ats_documents(version_id) ON DELETE CASCADE,
+        format TEXT NOT NULL CHECK(format IN ('pdf','docx')))""")
+
+
 def migrate(db):
     db.execute("PRAGMA foreign_keys=ON")
     current = db.execute("PRAGMA user_version").fetchone()[0]
@@ -107,7 +124,7 @@ def migrate(db):
     with db:
         db.execute("BEGIN IMMEDIATE")
         current = db.execute("PRAGMA user_version").fetchone()[0]
-        for version, step in enumerate((bootstrap, compatibility, calibration, automation, identities, inbox, answer_history, cv_versions), 1):
+        for version, step in enumerate((bootstrap, compatibility, calibration, automation, identities, inbox, answer_history, cv_versions, cv_reports, ats2), 1):
             if current < version:
                 step(db)
                 db.execute(f"PRAGMA user_version={version}")

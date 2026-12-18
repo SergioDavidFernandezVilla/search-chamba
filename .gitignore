@@ -41,5 +41,6 @@ calendar-token.json
 calendar-token.tmp
 
 gmail-accounts/
+docs
 config/blocklist.yaml
 config/blocklist.tmp
