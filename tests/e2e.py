@@ -1,5 +1,6 @@
 "Run after building web with the default local API URL."
 import os
+import json
 import socket
 import subprocess
 import sys
@@ -116,9 +117,24 @@ def main():
         pdf.write_bytes(archived)
         with closing(database(db_path)) as db, db:
             history.archive_cv(db,1,"market-1","backend_fullstack",pdf,history.sha256(archived).hexdigest())
+            report = dict(engine="gemini",language="en",headline="Backend Engineer",percent=80,
+                          diagnosis=dict(quality=87,weights=dict(technical=100),components=dict(technical=100),
+                                         questions=[],writing_checks=[],review_needed=True),
+                          screening=dict(provider=None,required=None,risks=[],restrictions=[],hint="Revisar formulario"),
+                          ats=dict(keywords=dict(percent=100,found=1,total=1,
+                                   terms=[dict(term="python",kind="mandatory",hit=["python"],equivalent=False)],context=[]),
+                                   goal=95,keyword_target=True,readability=100,checked_fields=12,
+                                   linked=2,achievements=2,traceability=100),
+                          earned=4,total=5,supported_percent=100,contracts=[],
+                          requirements=[dict(name="Python",state="included",weight=4),
+                                        dict(name="Go",state="unverified",weight=1)])
+            db.execute("INSERT INTO tailored_cv_reports VALUES(1,'old',?)",(json.dumps(report),))
+            db.execute("INSERT INTO ats_documents(version_id,docx,digest,packet) VALUES(1,?,?,?)",
+                       (b"test-word",history.sha256(b"test-word").hexdigest(),"{}"))
         page.emulate_media(media="screen")
         page.set_viewport_size({"width":375,"height":812})
         assert page.evaluate("document.documentElement.scrollWidth<=window.innerWidth")
+        click("Más")
         click("Configuración")
         click("Inventario de GitHub")
         expect(page.get_by_text("Falta GITHUB_APP_CLIENT_ID",exact=False)).to_be_visible()
@@ -179,6 +195,7 @@ def main():
         assert page.evaluate("document.documentElement.scrollWidth<=window.innerWidth")
         page.set_viewport_size({"width":1440,"height":950})
         click("Ir a Hoy")
+        click("Más")
         click("Registro de actividad")
         page.get_by_text("Consumo y evaluación de IA").click()
         expect(page.get_by_text("Aún no se han registrado llamadas.")).to_be_visible()
@@ -196,6 +213,7 @@ def main():
         expect(page.get_by_text("¿Dedicarías tiempo",exact=False)).to_be_visible()
         click("No")
         expect(page.get_by_text("1 de 31 etiquetadas",exact=False)).to_be_visible()
+        click("Más")
         click("Calibración")
         click("Resumen de fuentes y duplicados")
         expect(page.get_by_text("Resultados por fuente",exact=True)).to_be_visible()
@@ -210,6 +228,7 @@ def main():
         with page.expect_download() as download:
             click("Exportar informe JSON")
         assert "Backend 00" not in download.value.path().read_text(encoding="utf8")
+        click("Más")
         click("Mercado")
         expect(page.get_by_text("Mercado laboral",exact=True)).to_be_visible()
         expect(page.get_by_text("Kubernetes",exact=True)).to_be_visible()
@@ -225,6 +244,18 @@ def main():
         page.locator(".market details button").filter(has_text="Backend 00").first.click()
         expect(page.locator(".detail")).to_contain_text("Backend 00")
         click("CV y respuestas")
+        expect(page.locator(".cv-meter strong")).to_have_text(["100%","80%"])
+        expect(page.locator(".ats-diagnosis")).to_contain_text("87/100")
+        with page.expect_download(timeout=8000) as word:
+            page.get_by_role("link",name="Descargar Word").click()
+        assert word.value.path().read_bytes()==b"test-word"
+        page.get_by_text("Revisar palabras clave del PDF", exact=True).click()
+        expect(page.locator(".tailored details").filter(has_text="Revisar palabras clave del PDF")).to_contain_text("python")
+        page.get_by_text("Ver requisitos y cálculo", exact=True).click()
+        expect(page.locator(".cv-item").last).to_contain_text("Sin evidencia")
+        with page.expect_download(timeout=8000) as draft:
+            page.locator(".tailored .cv-save").click()
+        assert draft.value.path().read_bytes() == archived
         click("Consultar versiones del CV")
         with page.expect_download(timeout=8000) as download:
             click("Descargar CV #1")
@@ -265,13 +296,15 @@ def main():
         page.reload(wait_until="networkidle")
         with closing(database(db_path)) as db, db:
             db.execute("""UPDATE jobs SET status='scored',match_score=80,llm_rationale_json='{}' WHERE id=1""")
+        click("Más")
         click("Diagnóstico")
         expect(page.get_by_text("Evaluación anterior · Vigencia por confirmar",exact=False)).to_be_visible()
         page.get_by_label("Operación de mantenimiento").select_option("score")
         expect(page.get_by_text("IA desactivada para lotes",exact=False)).to_be_visible()
         expect(page.get_by_label("Seleccionar vacante 1",exact=True)).to_be_disabled()
         click("Seguimiento")
-        expect(page.get_by_text("Backend 30", exact=False).first).to_be_visible()
+        expect(page.locator(".cases")).to_contain_text("Backend 30")
+        page.locator(".tracking-tools > details > summary").first.click()
         with closing(database(db_path)) as db:
             assert db.execute("SELECT notes FROM applications WHERE job_id=31").fetchone() == ("Ejemplo E2E",)
         page.get_by_label("Buscar en la bandeja").fill("Sin coincidencias de prueba")
@@ -279,6 +312,7 @@ def main():
         page.get_by_label("Buscar en la bandeja").fill("")
         click("Confirmar etapa")
         expect(page.get_by_text("Etapa registrada.")).to_be_visible()
+        page.get_by_text("Resultados y comparación de CV").click()
         page.get_by_text("Comparar dos CV enviados",exact=False).click()
         expect(page.locator(".cv-pair")).to_contain_text("A2")
         expect(page.locator(".cv-pair")).to_contain_text("A3")
@@ -287,6 +321,14 @@ def main():
         expect(page.locator(".cv-pair")).to_contain_text("legacy")
         with closing(database(db_path)) as db:
             assert db.execute("SELECT stage FROM application_events WHERE job_id=31").fetchone()==("screen",)
+        page.locator(".cases button").filter(has_text="Backend 30").click()
+        click("Registrar avance")
+        page.get_by_label("Nota para el historial").fill("Prueba de seguimiento")
+        page.get_by_label("Próxima acción").fill("Revisar respuesta")
+        click("Guardar actualización")
+        expect(page.locator(".timeline")).to_contain_text("Prueba de seguimiento")
+        click("Completar")
+        expect(page.locator(".timeline")).to_contain_text("Acción completada")
         assert not errors, errors
         print("E2E OK")
 

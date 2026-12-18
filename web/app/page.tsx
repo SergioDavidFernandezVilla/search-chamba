@@ -1,5 +1,6 @@
 'use client'
 import { Navigation } from './Navigation'
+import { Evaluations } from './Evaluations'
 import { Requirements, decisions } from './Requirements'
 import { Positioning } from './Positioning'
 import { StrategyReport } from './Strategy'
@@ -270,36 +271,36 @@ export default function Page() {
               go(key)
               setRepository('')
               setPerson(undefined)
-              setCase(undefined)
               expand(false)
             }}
-          />
-          <div className="ml-auto flex items-center gap-2">
+          >
             <button
-              className="icon"
+              aria-current={screen === 'setup' ? 'page' : undefined}
               aria-label="Configuración"
               title="Configuración"
               onClick={() => go('setup')}
             >
-              <Settings />
+              <Settings /> Configuración
             </button>
             <button
-              className="icon"
               aria-label="Registro de actividad"
               title="Registro de actividad"
               onClick={() => show(!logs)}
             >
-              <History />
+              <History /> Registro de actividad
             </button>
-            <button className="icon" aria-label={dark ? 'Modo claro' : 'Modo oscuro'} onClick={toggle}>
+            <button onClick={toggle}>
               {dark ? <Sun /> : <Moon />}
+              {dark ? 'Modo claro' : 'Modo oscuro'}
             </button>
+          </Navigation>
+          <div className="ml-auto flex items-center gap-2">
             <button
               className="primary"
               disabled={occupied}
               onClick={() =>
                 action(async () => {
-                  update(await request('/sync', 'POST'))
+                  update(await request('/sync?search_only=true', 'POST'))
                   show(true)
                 })
               }
@@ -320,6 +321,27 @@ export default function Page() {
             <h3 aria-live="polite">
               {activity.running ? 'Sincronizando vacantes' : 'Registro de actividad'}
             </h3>
+            <p>
+              Sincronizar solo busca y filtra. Pide a Codex o Gemini que evalúe las pendientes con
+              chamba_eval.
+            </p>
+            <button
+              disabled={occupied}
+              onClick={() => {
+                const limit = window.prompt(
+                  'DeepSeek puede generar cargos al evaluar vacantes nuevas y preparar CV. ¿Cuántas vacantes quieres procesar en este ciclo? (1 a 50)',
+                  '1',
+                )
+                if (limit === null) return
+                if (!/^([1-9]|[1-4][0-9]|50)$/.test(limit)) {
+                  tell('Elige un número entero entre 1 y 50.')
+                  return
+                }
+                action(async () => update(await request('/sync?limit=' + limit, 'POST')))
+              }}
+            >
+              Sincronizar con DeepSeek
+            </button>
             <div>
               {activity.logs.length
                 ? [...activity.logs].reverse().map((l, i) => <p key={i}>{l}</p>)
@@ -416,7 +438,7 @@ export default function Page() {
         ) : screen === 'skills' ? (
           <Skills jobs={jobs} tracks={tracks} openJob={openJob} />
         ) : screen === 'tracking' ? (
-          <Tracking request={request} tracks={tracks} initial={caseId} />
+          <Tracking request={request} tracks={tracks} initial={caseId} remember={setCase} />
         ) : screen === 'companies' ? (
           <Companies
             companies={companies}
@@ -743,6 +765,7 @@ export default function Page() {
                               request={request}
                               saved={() => refresh().catch(problem)}
                             />
+                            <Evaluations key={d.revision} id={d.id} />
                             <Requirements a={d.analysis} />
                             <Review
                               key={d.revision}

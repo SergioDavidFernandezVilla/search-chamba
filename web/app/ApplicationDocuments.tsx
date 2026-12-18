@@ -2,6 +2,7 @@ import { Download } from 'lucide-react'
 import { api, request, downloadPDF } from './api'
 import { CVReport } from './CVReport'
 import { CVVersions } from './CVVersions'
+import { TailoredCV } from './TailoredCV'
 import { FormAnswers } from './FormAnswers'
 import type { Detail } from './jobTypes'
 import type { Dispatch, SetStateAction } from 'react'
@@ -20,7 +21,9 @@ export function ApplicationDocuments({
   const id = d.id
   return (
     <>
+      <TailoredCV key={'draft' + id} job={d} onPromoted={(updated) => display(updated)} />
       <CVVersions key={d.id} id={d.id} />
+      {d.pdf && <h2>CV de la postulación</h2>}
       {d.analysis.cv_report ? (
         <CVReport report={d.analysis.cv_report} />
       ) : (
@@ -53,11 +56,7 @@ export function ApplicationDocuments({
             saved={(data) => display((old) => (old?.id === d.id ? { ...old, ...data } : old))}
           />
         </>
-      ) : (
-        !d.analysis.cv_report && (
-          <p>El CV se prepara cuando la vacante supera las comprobaciones de elegibilidad y afinidad.</p>
-        )
-      )}
+      ) : null}
     </>
   )
 }

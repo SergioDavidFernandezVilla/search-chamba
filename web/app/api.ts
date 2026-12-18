@@ -59,9 +59,11 @@ export async function downloadPDF(path: string, name: string) {
       'No se pudo descargar el CV verificado (HTTP ' + response.status + ').',
     )
   }
+  const header = response.headers.get('content-disposition') || ''
+  const match = header.match(/filename="([^"]+)"/i)
   const link = document.createElement('a')
   link.href = URL.createObjectURL(await response.blob())
-  link.download = name
+  link.download = match?.[1] || name
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 30000)
 }

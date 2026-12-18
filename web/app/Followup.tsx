@@ -71,9 +71,9 @@ export function MailPanel({apps,open,refresh}:{apps:Application[],open:(id:numbe
      tell(stage?'Etapa registrada.':'Aviso archivado.')
    })
  }
- return <section className="followup">
+ return <details className="followup">
+   <summary>Avisos y correo · {pending.length+mails.length}{error?' · Revisar error':''}</summary>
    <div className="flex gap-3 flex-wrap items-center justify-between">
-    <h2>Avisos · {pending.length+mails.length}</h2>
     <button aria-pressed={alerts} onClick={permission}>{alerts?'Desactivar avisos de escritorio':'Activar avisos de escritorio'}</button>
    </div>
    {pending.length>0&&<details><summary>Seguimientos pendientes · {pending.length}</summary>
@@ -100,7 +100,7 @@ export function MailPanel({apps,open,refresh}:{apps:Application[],open:(id:numbe
      })}/>
    </details>
    {error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
- </section>
+ </details>
 }
 
 export function CompareCV({apps}:{apps:Application[]}){
