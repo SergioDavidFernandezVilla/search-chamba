@@ -24,7 +24,7 @@ METRICS = {
     "tiempo de ejecución":r"runtime|execution time|tiempo de ejecución",
 }
 METRIC = re.compile(r"\b(?:"+"|".join(f"(?P<m{i}>{p})" for i,p in enumerate(METRICS.values()))+r")\b",re.I)
-NUMBER = re.compile(r"(?<![\w.])(\d+(?:[.,]\d+)?)\s*(%|percent\b|por ciento\b|"
+NUMBER = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)\s*(%|percent\b|por ciento\b|"
                     r"(?:ms|milliseconds?|milisegundos?|seconds?|segundos?|s|gb|mb|tb|kb|fps|x|years?|años?|hours?|horas?)\b)?",re.I)
 DOWN = r"reduce[ds]?|reducing|reduction|cut|decreas\w*|lowered|saved|reduje|redujimos|redujo|reducción|disminu\w*|baj[óé]"
 UP = r"increas\w*|raised|grew|boosted|aument\w*|increment\w*|subi[óí]"
@@ -63,6 +63,12 @@ def tools(text):
 
 def clauses(text):
     return re.split(r"(?<=[.!?;])\s+|\n+|(?:,\s*|\s+(?:and|but|y|pero)\s+)(?=(?:I |we )?(?:"+DOWN+"|"+UP+r")\b)",text,flags=re.I)
+
+
+def parse_number(raw):
+    if re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?", raw):
+        return Decimal(raw.replace(",", ""))
+    return Decimal(raw.replace(",", "."))
 
 
 def unit(value):
@@ -105,7 +111,7 @@ def measures(sentence):
         local=sentence[max(0,m.start()-20):m.end()+12] if m else ""
         scope=frozenset({"inferencia":"inference","consulta":"query","consultas":"query"}.get(x.lower(),x.lower())
                         for x in SCOPES.findall(local))
-        yield Measure(Decimal(n[1].replace(",",".")),u,name,scope,direction,relation,limit,bool(NEG.search(prefix)),tech)
+        yield Measure(parse_number(n[1]),u,name,scope,direction,relation,limit,bool(NEG.search(prefix)),tech)
         previous=n.end()
 
 

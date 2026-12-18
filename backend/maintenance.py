@@ -24,12 +24,13 @@ def needs_score(raw,profile):
 
 
 
-PENDING = """SELECT j.*,c.name company,c.ats,c.board_token,c.active,a.resume_pdf_path,
+CANDIDATES = """SELECT j.*,c.name company,c.ats,c.board_token,c.active,a.resume_pdf_path,
     coalesce(v.state,'unknown') availability,v.checked_at,v.cause,
     EXISTS(SELECT 1 FROM jobs s WHERE s.duplicate_of=j.id AND s.status='submitted') sent_copy
     FROM jobs j JOIN companies c ON c.id=j.company_id
     LEFT JOIN applications a ON a.job_id=j.id LEFT JOIN vacancy_checks v ON v.job_id=j.id
-    WHERE j.status IN ('scored','ready_for_review')"""
+    WHERE j.status IN ('new','scored','ready_for_review')"""
+PENDING = CANDIDATES + " AND j.status <> 'new'"
 
 
 def revision(row):

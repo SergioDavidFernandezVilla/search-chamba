@@ -1,34 +1,35 @@
-\documentclass[a4paper]{article}
+\documentclass[letterpaper]{article}
 \setlength{\textwidth}{186mm}
-\setlength{\textheight}{273mm}
-\setlength{\oddsidemargin}{-13.4mm}
-\setlength{\topmargin}{-13.4mm}
+\setlength{\textheight}{252mm}
+\setlength{\oddsidemargin}{-10.9mm}
+\setlength{\topmargin}{-12.7mm}
 \setlength{\headheight}{0pt}
 \setlength{\headsep}{0pt}
 \pagestyle{empty}
 \setlength{\parindent}{0pt}
+\usepackage[hidelinks]{hyperref}
 \ifdefined\XeTeXversion
-\font\body="Arial" at 8.6pt
-\font\boldface="Arial Bold" at 9pt
-\font\heading="Arial Bold" at 16pt
+\font\body="Arial" at 9.2pt
+\font\boldface="Arial Bold" at 9.5pt
+\font\heading="Arial Bold" at 15.5pt
 \else
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
 \input{glyphtounicode}
 \pdfgentounicode=1
 \DeclareUnicodeCharacter{2192}{\ensuremath{\rightarrow}}
-\newcommand{\body}{\sffamily\fontsize{8.6}{10.3}\selectfont}
-\newcommand{\boldface}{\bfseries\fontsize{9}{11}\selectfont}
-\newcommand{\heading}{\bfseries\fontsize{16}{18}\selectfont}
+\newcommand{\body}{\sffamily\fontsize{9.2}{10.8}\selectfont}
+\newcommand{\boldface}{\bfseries\fontsize{9.5}{11.2}\selectfont}
+\newcommand{\heading}{\bfseries\fontsize{15.5}{17.5}\selectfont}
 \fi
 \newcommand{\sectiontitle}[1]{\par\vskip5pt{\boldface #1}\par\vskip2pt\hrule\vskip3pt}
 \begin{document}
-\body\baselineskip=10.3pt\raggedright
+\body\baselineskip=10.8pt\raggedright
 {\centering
-{\heading {{p.personal.first_name}} {{p.personal.last_name}} }\par\vskip5pt
+{\heading {{p.personal.first_name}} {{p.personal.last_name}} }\par\vskip4pt
 {\boldface {{p.personal.headline}} }\par
-{{p.personal.location}} ({{p.preferences.timezone}}, Remote) | {{p.personal.email}}\par
-{{p.links.github[8:]}} | {{p.links.linkedin[8:]}} | {{p.links.portfolio[8:]}}\par}
+{{p.personal.location}} ({{p.preferences.timezone}}) | {{p.personal.email}}{% if p.personal.phone is defined and p.personal.phone %} | {{p.personal.phone}}{% endif %}\par
+{{p.links.github|href(p.links.github[8:])}} | {{p.links.linkedin|href(p.links.linkedin[8:])}} | {{p.links.portfolio|href(p.links.portfolio[8:])}}\par}
 \sectiontitle{Summary}
 {{p.summary}}\par
 \sectiontitle{Technical skills}

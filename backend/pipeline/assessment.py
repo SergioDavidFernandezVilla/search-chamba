@@ -4,6 +4,7 @@ from typing import Literal
 import re
 
 from pydantic import BaseModel, ConfigDict, Field
+from . import taxonomy
 
 
 class Requirement(BaseModel):
@@ -14,34 +15,49 @@ class Requirement(BaseModel):
     quote: str
     evidence_ids: list[str]
     explanation: str
+    keywords: list[str] = Field(default_factory=list,max_length=12)
 
 
-TECH = (r"(?:JavaScript|Java|Golang|Go|Python|AWS|GCP|Azure|Google Cloud Platform|TypeScript|"
-        r"React(?:\.js)?|Rust|Scala|Ruby|Node\.?js|C\+\+|C#|Postgres(?:ql)?|MySQL|Vulkan|"
-        r"WebGPU|FastAPI|Kotlin|PHP|Swift|Docker|Kubernetes|K8s|Terraform|Redis|Angular|Vue|"
-        r"GraphQL|REST(?:ful)?|\.NET|CSS|HTML|Django|Flask|Kafka|Spark|MongoDB|Linux|SQL)")
+TECH = taxonomy.tech_pattern()
 SEP = r"(?:\s*(?:and/or|/|\bor\b|\bo\b)\s*)"
-GROUP = re.compile(r"(?<!\w)"+TECH+"(?:"+SEP+TECH+r")*(?!\w)",re.I)
-ALIASES = {"golang":"go","google cloud platform":"gcp","k8s":"kubernetes",
-           "postgres":"postgresql","nodejs":"node.js","react.js":"react","restful":"rest"}
+GROUP = re.compile(r"(?<!\w)" + TECH + "(?:" + SEP + TECH + r")*(?!\w)", re.I)
+ALIASES = taxonomy.aliases()
+
+
+def versionless(text):
+    return re.sub(r"(?i)(?<!\w)(C\+\+|C#|Java|Python|React|WebGL|Vulkan|Go|TypeScript|Postgres(?:ql)?|Node\.?js)(?:[ \t]*v?\d+(?:\.\d+)*)(?!\w)",r"\1",text)
+
+
+def alternatives(text):
+    text=versionless(re.sub(r"(?i)\b(?:as you go|go[- ](?:to|live|ahead|back|out|further|through|beyond)|react to|swift (?:response|support)|rest of)\b"," ",text))
+    series=r"(?<!\w)"+TECH+r"(?:\s*,\s*"+TECH+r")+\s*,?\s+(?:or|o)\s+"+TECH+r"(?!\w)"
+    return re.sub(series,lambda m:"/".join(re.findall(TECH,m.group(),re.I)),text,flags=re.I)
 
 
 def technologies(text):
-    for group in GROUP.finditer(text):
+    for group in GROUP.finditer(alternatives(text)):
         yield {ALIASES.get(term,term) for term in re.split(SEP,group.group().casefold())}
 
 
-def audit(requirements, sources, verified_ids):
+def audit(requirements, sources, verified_ids, profile=None):
     checked = []
+    companions = {}
+    for item in requirements:
+        citation = " ".join(item.quote.split())
+        groups = list(technologies(item.name))
+        if len(groups)==1 and len(groups[0])==1 and item.kind != "contract":
+            companions.setdefault((citation,item.kind),set()).update(groups[0])
     for req in requirements:
         entry = req.model_dump()
+        entry["keywords"] = [term for term in req.keywords if 1<len(term)<=60 and re.fullmatch(r"[\w+#./ -]+",term)
+                             and re.search(r"(?<!\w)"+re.escape(term)+r"(?!\w)",req.quote,re.I)]
         quote = " ".join(req.quote.split())
         valid = bool(quote) and any(quote in source for source in sources)
         ids = list(dict.fromkeys(i for i in req.evidence_ids if i in verified_ids))
         status = req.status
         if status in ("met","equivalent") and req.kind != "contract":
             from .semantics import verify
-            ids,link = verify(req,ids,verified_ids,technologies) if isinstance(verified_ids,dict) else ([], "unsupported")
+            ids,link = verify(req,ids,verified_ids,technologies,companions.get((quote,req.kind),())) if isinstance(verified_ids,dict) else ([], "unsupported")
             entry["evidence_relation"]=link
             if not ids:
                 entry["explanation"] = "Revisa la evidencia. Los logros citados no acreditan el requisito completo."
@@ -54,6 +70,9 @@ def audit(requirements, sources, verified_ids):
             status = "unknown"
         entry.update(quote=quote if valid else "", evidence_ids=ids,
                      status=status, quote_verified=valid)
+        if profile is not None and isinstance(verified_ids,dict):
+            from .profile_evidence import enrich
+            enrich(entry,profile,verified_ids,technologies)
         checked.append(entry)
     return checked
 

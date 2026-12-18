@@ -1,0 +1,561 @@
+# Single source of truth for ATS technology matching, aliases, and JD segmentation.
+# Never include untrusted job text or personal profile strings here.
+
+# Ordered so longer multi-word tokens precede prefixes (e.g. React Native before React).
+tech:
+  - JavaScript
+  - TypeScript
+  - Java
+  - Golang
+  - Go
+  - Python
+  - Amazon Web Services
+  - AWS
+  - Google Cloud Platform
+  - Google Cloud
+  - GCP
+  - Microsoft Azure
+  - Azure
+  - React Native
+  - React(?:\.js)?
+  - Next\.?js
+  - Nuxt(?:\.js)?
+  - Vue(?:\.js)?
+  - Angular
+  - Svelte
+  - Rust
+  - Scala
+  - Ruby on Rails
+  - Ruby
+  - Rails
+  - Node\.?js
+  - NodeJS
+  - NestJS
+  - Express(?:\.js)?
+  - Fastify
+  - FastAPI
+  - Django
+  - Flask
+  - C\+\+
+  - C#
+  - \.NET(?:\s*Core)?
+  - ASP\.NET
+  - PostgreSQL
+  - Postgres
+  - MySQL
+  - SQL Server
+  - SQLite
+  - NoSQL
+  - SQL
+  - MongoDB
+  - DynamoDB
+  - Cassandra
+  - Redis
+  - ClickHouse
+  - Snowflake
+  - BigQuery
+  - Elasticsearch
+  - OpenSearch
+  - Lucene
+  - BM25
+  - FAISS
+  - pgvector
+  - Tantivy
+  - Vespa
+  - Vulkan
+  - WebGPU
+  - WebGL2?
+  - OpenGL
+  - DirectX
+  - CUDA
+  - GLSL
+  - HLSL
+  - Slang
+  - CMake
+  - Kotlin
+  - SwiftUI
+  - Swift
+  - PHP
+  - Laravel
+  - Flutter
+  - Dart
+  - Spring Boot
+  - Docker Compose
+  - Docker
+  - Kubernetes
+  - K8s
+  - Terraform
+  - OpenTofu
+  - Pulumi
+  - CloudFormation
+  - Helm
+  - Ansible
+  - CDK
+  - Kafka
+  - RabbitMQ
+  - Airflow
+  - Spark
+  - Celery
+  - GraphQL
+  - RESTful
+  - REST
+  - gRPC
+  - Protobuf
+  - WebSockets?
+  - HTML5?
+  - CSS3?
+  - Tailwind(?:\s*CSS)?
+  - Linux
+  - Bash
+  - Nginx
+  - Cloudflare
+  - Supabase
+  - Firebase
+  - Vercel
+  - PyTorch
+  - TensorFlow
+  - Scikit-learn
+  - Pandas
+  - NumPy
+  - LangChain
+  - LangGraph
+  - Hugging Face
+  - ONNX
+  - Pytest
+  - Playwright
+  - Cypress
+  - Vitest
+  - Jest
+  - Pydantic
+  - SQLAlchemy
+  - Prisma
+  - Drizzle
+  - Salesforce
+  - Stripe
+  - Datadog
+  - OpenTelemetry
+  - Prometheus
+  - Grafana
+  - Sentry
+  - GitHub Actions
+  - GitLab CI
+  - GitLab
+  - GitHub
+  - Jenkins
+  - OAuth(?:\s*2(?:\.0)?)?
+  - OIDC
+  - SAML
+  - JWT
+  - RBAC
+  - IAM
+  - SSO
+
+# Map lowercase variant -> canonical lowercase key.
+aliases:
+  golang: go
+  google cloud platform: gcp
+  google cloud: gcp
+  amazon web services: aws
+  microsoft azure: azure
+  k8s: kubernetes
+  postgres: postgresql
+  nodejs: node.js
+  node: node.js
+  react.js: react
+  nextjs: next.js
+  nuxt.js: nuxt
+  vue.js: vue
+  express.js: express
+  tailwind: tailwind css
+  html5: html
+  css3: css
+  js: javascript
+  ts: typescript
+  restful: rest
+  rest api: rest
+  rest apis: rest
+  c sharp: c#
+  .net core: .net
+  rails: ruby on rails
+  mongo: mongodb
+  elastic: elasticsearch
+  otel: opentelemetry
+  oauth 2: oauth
+  oauth 2.0: oauth
+  oauth2: oauth
+  websocket: websockets
+  websockets: websockets
+  k8: kubernetes
+  ci-cd: ci/cd
+  cicd: ci/cd
+  continuous integration: ci/cd
+  continuous delivery: ci/cd
+  continuous deployment: ci/cd
+  ml: machine learning
+  dl: deep learning
+  ai: artificial intelligence
+  llm: large language models
+  llms: large language models
+  rag: retrieval-augmented generation
+  nlp: natural language processing
+  oop: object-oriented programming
+  qa: quality assurance
+  tdd: test-driven development
+  bdd: behavior-driven development
+  e2e: end-to-end
+  iac: infrastructure as code
+  mcp: model context protocol
+  orm: object-relational mapping
+  front end: frontend
+  front-end: frontend
+  back end: backend
+  back-end: backend
+  full stack: fullstack
+  full-stack: fullstack
+  micro-services: microservices
+  microservice: microservices
+  sklearn: scikit-learn
+  gh actions: github actions
+
+# Canonical spelling pairs used when rewriting bullets or validating dual-form skills.
+# Each entry maps lowercase surface form -> clean display casing.
+display_names:
+  postgresql: PostgreSQL
+  postgres: Postgres
+  kubernetes: Kubernetes
+  k8s: K8s
+  go: Go
+  golang: Golang
+  nodejs: NodeJS
+  node.js: Node.js
+  react: React
+  react.js: React.js
+  next.js: Next.js
+  nextjs: NextJS
+  vue: Vue
+  vue.js: Vue.js
+  tailwind css: Tailwind CSS
+  tailwind: Tailwind
+  javascript: JavaScript
+  js: JS
+  typescript: TypeScript
+  ts: TS
+  aws: AWS
+  amazon web services: Amazon Web Services
+  gcp: GCP
+  google cloud platform: Google Cloud Platform
+  azure: Azure
+  microsoft azure: Microsoft Azure
+  rest: REST
+  restful: RESTful
+  ci/cd: CI/CD
+  continuous integration: Continuous Integration
+  continuous delivery: Continuous Delivery
+  machine learning: Machine Learning
+  ml: ML
+  deep learning: Deep Learning
+  dl: DL
+  llm: LLM
+  llms: LLMs
+  large language models: Large Language Models
+  rag: RAG
+  retrieval-augmented generation: Retrieval-Augmented Generation
+  quality assurance: Quality Assurance
+  qa: QA
+  end-to-end: end-to-end
+  e2e: E2E
+  infrastructure as code: Infrastructure as Code
+  iac: IaC
+  opentelemetry: OpenTelemetry
+  otel: OTel
+  test-driven development: Test-Driven Development
+  tdd: TDD
+  model context protocol: Model Context Protocol
+  mcp: MCP
+  oauth: OAuth
+  oauth 2.0: OAuth 2.0
+  mongodb: MongoDB
+  mongo: Mongo
+  elasticsearch: Elasticsearch
+  ruby on rails: Ruby on Rails
+  rails: Rails
+  scikit-learn: scikit-learn
+  html: HTML
+  html5: HTML5
+  css: CSS
+  css3: CSS3
+  websockets: WebSockets
+  websocket: WebSocket
+  frontend: frontend
+  front-end: front-end
+  backend: backend
+  back-end: back-end
+  fullstack: fullstack
+  full-stack: full-stack
+  full stack: full stack
+
+# Compound slash terms that must remain a single token.
+compound_slashes:
+  - ci/cd
+  - ui/ux
+  - tcp/ip
+  - i/o
+
+# Conjunctive slash pairs that mean BOTH terms, not an OR alternative.
+conjunctive_slashes:
+  - html/css
+  - html5/css3
+  - react/next.js
+  - javascript/typescript
+  - js/ts
+  - c/c++
+
+phrases:
+  - software quality assurance
+  - software testing
+  - test suites?
+  - test case design
+  - regression testing
+  - bug reporting
+  - operating systems
+  - computational functionality
+  - pruebas de regresion
+  - diseno de pruebas
+  - front[- ]?end(?:\s+(?:or|o)\s+back[- ]?end)?
+  - back[- ]?end
+  - full[- ]?stack
+  - (?:user[- ]facing )?web applications?
+  - software engineer(?:ing|s)?
+  - machine learning
+  - deep learning
+  - data pipelines?
+  - distributed systems?
+  - microservices?
+  - micro-services?
+  - ci/cd
+  - continuous integration
+  - continuous delivery
+  - unit tests?
+  - integration tests?
+  - test automation
+  - end-to-end testing
+  - data engineer(?:ing)?
+  - data scientist
+  - product designer
+  - devops
+  - devsecops
+  - site reliability
+  - observability
+  - event[- ]driven
+  - serverless
+  - system design
+  - clean architecture
+  - multi[- ]tenant
+  - rate limiting
+  - feature flags?
+  - api gateway
+  - infrastructure as code
+  - aplicaciones web
+  - ingenier[oa] de software
+  - aprendizaje automatico
+  - microservicios
+  - sistemas distribuidos
+  - pruebas unitarias
+  - pruebas de integracion
+  - git
+  - wordpress
+  - power bi
+  - tableau
+  - figma
+  - excel
+  - jira
+  - agile
+  - scrum
+  - kanban
+  - sdlc
+  - sre
+  - cdn
+  - dns
+  - saas
+  - object[- ]oriented
+  - test[- ]driven development
+  - retrieval[- ]augmented generation
+  - large language models?
+  - model context protocol
+
+# Safe lowercase technical phrases to detect in novel() when absent from cited quotes.
+novel_phrases:
+  - event-driven
+  - rate limiting
+  - circuit breaker
+  - multi-tenant
+  - clean architecture
+  - hexagonal architecture
+  - domain-driven design
+  - feature flags
+  - blue-green deployment
+  - canary deployment
+  - zero-downtime
+  - chaos engineering
+  - schema evolution
+  - service mesh
+  - message broker
+  - dead-letter queue
+  - write-ahead log
+  - distributed tracing
+  - structured logging
+  - load balancing
+  - horizontal scaling
+  - database sharding
+  - connection pooling
+  - change data capture
+  - real-time streaming
+  - batch processing
+  - vector database
+  - prompt engineering
+  - fine-tuning
+  - semantic caching
+  - agentic workflows
+  - contract testing
+  - property-based testing
+  - load testing
+  - static analysis
+  - accessibility
+  - responsive design
+  - state management
+  - server-side rendering
+  - monorepo
+  - webhooks
+  - webhook
+
+# Uppercase headings, currencies, timezones, regions and boilerplate excluded from novel().
+novel_noise:
+  - we
+  - us
+  - ux
+  - eu
+  - uk
+  - hr
+  - bs
+  - ms
+  - eeo
+  - dei
+  - it
+  - ai
+  - api
+  - usa
+  - pto
+  - eeoc
+  - ceo
+  - cto
+  - coo
+  - cfo
+  - vp
+  - html
+  - pdf
+  - llc
+  - inc
+  - ltd
+  - usd
+  - eur
+  - gbp
+  - cad
+  - aud
+  - mxn
+  - brl
+  - sql
+  - ci
+  - cd
+  - nyc
+  - sf
+  - la
+  - dc
+  - latam
+  - emea
+  - apac
+  - amer
+  - aedt
+  - aest
+  - est
+  - edt
+  - pst
+  - pdt
+  - cst
+  - cdt
+  - mst
+  - utc
+  - gmt
+  - cet
+  - cest
+  - ist
+  - bst
+  - what
+  - about
+  - offer
+  - role
+  - why
+  - you
+  - your
+  - our
+  - the
+  - and
+  - for
+  - with
+  - who
+  - how
+  - are
+  - will
+  - join
+  - team
+  - work
+  - note
+  - faq
+  - cv
+  - aa
+  - ada
+  - fmla
+  - pto
+  - rfp
+  - esop
+  - rrsp
+  - hsa
+  - fsa
+  - k401
+  - gtm
+  - pocs
+  - poc
+  - mvp
+  - okr
+  - okrs
+  - kpi
+  - kpis
+  - sla
+  - slas
+  - nda
+  - gdpr
+  - hipaa
+  - soc
+  - iso
+  - linkedin
+  - github
+  - youtube
+  - glassdoor
+  - greenhouse
+  - lever
+  - ashby
+  - workday
+  - slack
+  - notion
+  - zoom
+  - figma
+  - bonus
+  - perks
+  - apply
+  - remote
+  - hybrid
+  - onsite
+  - eap
+  - dnr
+  - eppa
+  - lnr
+  - ny

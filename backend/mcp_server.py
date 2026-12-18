@@ -19,7 +19,8 @@ INSTRUCTIONS = (
 )
 
 
-def build_server(port=8765, public_host=None, *, writes=False):
+def build_server(port=8765, public_host=None, *, writes=False, evaluations=False):
+    evaluations = evaluations or writes
     hosts = [f"127.0.0.1:{port}", f"localhost:{port}"]
     if public_host:
         if not re.fullmatch(r"[A-Za-z0-9.-]+", public_host):
@@ -28,8 +29,12 @@ def build_server(port=8765, public_host=None, *, writes=False):
     server = FastMCP(
         "search_chamba",
         instructions=(
-            "Escribe solo por petición explícita y aprobación local. "
-            if writes
+            "Escribe solo por petición explícita y aprobación local. Para evaluar usa get_pending_evaluations, "
+            "get_evaluation_context por ID y submit_evaluation o submit_evaluations_batch. "
+            "No ejecutes DeepSeek por tu cuenta. Compara con compare_evaluations. Para un CV usa "
+            "get_cv_context, preview_cv, generate_cv y get_cv_report. Optimiza con preview_cv hasta cubrir términos técnicos y 95% semántico o agotar mejoras verificables. No inventes experiencia ni alteres cifras. "
+            "ATS 3.0: contrasta ats_evidence_map con la oferta. Usa preview_cv con evolve=true, un CV de referencia y enfoques distintos. Para segunda lectura independiente usa pending_cv_reviews, get_blind_cv y submit_cv_review con citas. Nunca simules otro motor. Para recalcular evidencias existentes usa preview_ats_batch y save_ats_batch. "
+            if evaluations
             else "Consulta local de vacantes, sin operaciones de escritura. "
         )
         + INSTRUCTIONS,
@@ -44,10 +49,29 @@ def build_server(port=8765, public_host=None, *, writes=False):
     annotations = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
     for tool in TOOLS:
         server.tool(annotations=annotations, structured_output=True)(tool)
-    if writes:
+    if evaluations:
         from backend.mcp_writes import WRITES
+        from backend import mcp_evaluations, mcp_cv, mcp_ats, mcp_ats3
 
-        for tool in WRITES:
+        for tool in (
+            mcp_cv.get_cv_context,
+            mcp_cv.get_cv_report,
+            mcp_cv.preview_cv,
+            *mcp_ats.READS,
+            mcp_ats3.preview_ats_batch,
+            mcp_ats3.ats_evidence_map,
+            mcp_ats3.get_blind_competencies,
+        ):
+            server.tool(annotations=annotations, structured_output=True)(tool)
+        for tool in mcp_evaluations.READS:
+            server.tool(annotations=annotations, structured_output=True)(tool)
+        server.tool(annotations=annotations, structured_output=True)(mcp_evaluations.get_geographic_exclusions)
+        server.tool(
+            annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=False, openWorldHint=False),
+            structured_output=True,
+        )(mcp_evaluations.review_evaluation_queue)
+
+        for tool in (*mcp_evaluations.WRITES, mcp_cv.generate_cv, *mcp_ats.WRITES, mcp_ats3.save_ats_batch, *(WRITES if writes else ())):
             flags = ToolAnnotations(
                 readOnlyHint=False,
                 destructiveHint=tool.__name__ != "save_job",
@@ -79,15 +103,16 @@ def main():
     os.environ.pop("CONTROL_PLANE_API_KEY", None)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--transport", choices=("stdio", "http"), default="stdio")
+    parser.add_argument("--evaluations", action="store_true", help="Evaluación local por asistente (Windows stdio)")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--writes", action="store_true", help="Escrituras con aprobación local en Windows (stdio)")
     args = parser.parse_args()
-    if args.writes and (args.transport != "stdio" or os.name != "nt"):
-        parser.error("--writes requiere Windows y stdio")
+    if (args.writes or args.evaluations) and (args.transport != "stdio" or os.name != "nt"):
+        parser.error("Las evaluaciones y escrituras requieren Windows y stdio")
     if not 1 <= args.port <= 65535:
         parser.error("Puerto fuera de rango")
     if args.transport == "stdio":
-        build_server(writes=args.writes).run(transport="stdio")
+        build_server(writes=args.writes, evaluations=args.evaluations).run(transport="stdio")
         return
     import uvicorn
 

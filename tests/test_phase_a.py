@@ -45,10 +45,11 @@ class FilterTests(unittest.TestCase):
 class ScoringTests(unittest.TestCase):
     def test_or(self):
         from backend.pipeline.scoring import resolve_or
-        from backend.profile import load_profile
+        from types import SimpleNamespace
+        profile = SimpleNamespace(skills=[SimpleNamespace(items=["Go","Python","AWS"])])
         for text,expected in [("Java or Go","Go"),("Python/Go","Python"),("AWS or GCP","AWS"),
                               ("AWS or GCP or Azure","AWS"),("Java and/or Go","Go"),("Java or Rust","Java or Rust")]:
-            self.assertEqual(resolve_or(text,load_profile())[0],expected)
+            self.assertEqual(resolve_or(text,profile)[0],expected)
 
     def test_bands(self):
         from backend.pipeline.scoring import band

@@ -33,3 +33,61 @@ def incompatible(location,text=""):
                 return True
     loc=location or ""
     return bool(re.search(r"\b(on[ -]?site|hybrid)\b",loc,re.I) and re.search(rf"\b{FOREIGN}\b",loc,re.I) and not re.search(r"\b(remote|m[eé]xico|mx|latam|americas)\b",loc,re.I))
+
+# Only interpret geographic tokens as constraints inside a location field or
+# explicit work-location clause. Country names in benefits and team bios are noisy.
+INCLUSIVE = re.compile(
+    r"(?<!new )\b(?:m[eé]xico|mx|mex|cdmx|latam|latin america|am[eé]rica latina|"
+    r"north america|americas?|amer|global|worldwide|international|anywhere|world)\b", re.I)
+OUTSIDE = re.compile(
+    rf"\b(?:{FOREIGN}|europe|asia|england|ireland|sweden|norway|denmark|finland|italy|"
+    r"japan|china|philippines|chile|israel|lithuania|pakistan|portugal|romania|"
+    r"uae|south korea|taiwan|indonesia|costa rica|brisbane|bengaluru|bangalore|"
+    r"mountain view|oakland|campinas|sofia|guildford|kfar saba|gurugram|"
+    r"dubai|melbourne|tokyo|lisbon|dublin|beijing|austin|philadelphia|warsaw|"
+    r"croatia|manila|los angeles|denver|atlanta|st louis|santa clara|draper|british columbia|ontario)\b", re.I)
+ACCESS = re.compile(
+    r"\b(?:remote (?:from|within|in)|open to (?:applicants|candidates) (?:in|from)|"
+    r"work from|hiring (?:in|across)|location\s*:\s*(?:remote\s*[|-]\s*)?)"
+    r".{0,38}?\b(?:latam|m[eé]xico|latin america|worldwide|the americas)\b", re.I)
+MANDATORY_OFFICE = re.compile(
+    r"(?:required to (?:work from|commute to|attend) the office|"
+    r"(?:must|need to|expected to) (?:be in (?:the |our )?office|work (?:on[- ]?site|from the office))|"
+    r"this is a hybrid role.{0,100}(?:office|split your time)|"
+    r"the role is hybrid, for candidates based in|"
+    r"(?:you will|you.ll) be based in our [\w ]{1,35} office|"
+    r"work onsite (?:three|two|four|five|\d) days a week|"
+    r"presencial (?:obligatorio|en oficina))", re.I)
+
+
+def location_barrier(location, description):
+    """Return the exact restriction for Mexico-based remote work, or no hard exclusion."""
+    loc = (location or "").strip()
+    body = description or ""
+    office = MANDATORY_OFFICE.search(body)
+    if office and not re.search(r"\b(?:not|never|no longer)(?: be)?\s+$", body[:office.start()], re.I):
+        return office.group()
+    for match in re.finditer(
+        r"\b(?:remote within (?:the )?|residence in |located in (?=EU region)|available location(?:s|\(s\))?\s*[:\-]?\s*|"
+        r"locations?:\s*remote\s*\(|work from anywhere in (?:the )?)(?:&nbsp;)?\s*"
+        r"([^.!?\n]{1,130})", body, re.I):
+        clause = match[1]
+        if re.search(r"\b(?:not|never|no)\s+$",body[:match.start()],re.I):
+            continue
+        if OUTSIDE.match(clause) and not INCLUSIVE.search(clause) and not ACCESS.search(body):
+            return match.group()
+    if re.search(r"\b(?:reside|live|located|based) in [^.;]{0,95}\b(?:m[eé]xico|latam|mx|americas)\b", body,re.I):
+        return ""
+    if INCLUSIVE.search(loc) or ACCESS.search(body) or re.search(r"(?i)work from anywhere(?! in | within )", body):
+        return ""
+    if re.search(r"\b(?:GMT|UTC)[+-]\d",body,re.I) and not re.search("remote",loc,re.I):
+        return ""
+    if not loc or re.search(r"\b(?:not|except|excluding|hours|time ?zone|salary|benefits|overlap|citizen|sponsorship)\b", loc, re.I):
+        return ""
+    if re.fullmatch(r"(?:in[- ]office|on[- ]site|hybrid)", loc, re.I):
+        return loc
+    if OUTSIDE.search(loc) and not re.search(r"\b(?:or remote|remote anywhere)\s*$", loc, re.I):
+        return loc
+    if re.fullmatch(r"Remote\s*-\s*[A-Z]{2}(?:,\s*[A-Z]{2}){4,}", loc):
+        return loc
+    return ""

@@ -150,12 +150,20 @@ async def ask(client, schema, instruction, job, profile, questions=None, *, conf
 
 async def score(client, job, profile, *, config=None, variant="standard"):
     config = config or request_settings()
-    prepared=dict(job)
+    instruction, covered = score_prompt(job, profile, variant)
+    result=await ask(client, Score, instruction, dict(job),profile,config=config,variables={"covered": covered})
+    raw_response = result.model_dump_json()
+    result = validate_score(result, job, profile)
+    ai_usage.mark_score(result,job,config,raw_response)
+    return result
+
+
+def score_prompt(job, profile, variant="standard"):
     covered={}
     for k in ("title","description"):
         _,found=resolve_or(clean(job[k]),profile)
         covered.update(found)
-    result=await ask(client, Score,
+    instruction=(
         "Choose the best of the three profile tracks. Score only verified technical fit, "
         "independent of location. Core 40 proportional to required skills met, domain 25 "
         "for related systems and projects, scope 20 for demonstrated seniority, bonus 15 "
@@ -169,7 +177,8 @@ async def score(client, job, profile, *, config=None, variant="standard"):
         "as a contract. Mark contracts unknown for explicit local confirmation. Use preferred for "
         "desirable skills, learnable only for optional trainable skills. Never downgrade a must. "
         "Group OR alternatives in ONE row. Use exact case-sensitive quotes including qualifiers "
-        "from description, title or location. Provide Spanish name and short explanation. "
+        "from description, title or location. Populate keywords with literal technical terms verbatim "
+        "from each quote, including novel tools. Provide Spanish name and short explanation. "
         "Use met or equivalent only with relevant verified bullet IDs in evidence_ids. "
         "Use unknown for absent evidence, missing for confirmed gaps. Return [] for absent IDs. "
         "Only confirmed technical gaps go in missing_critical_requirements. Use the exact requirement name. "
@@ -180,9 +189,20 @@ async def score(client, job, profile, *, config=None, variant="standard"):
         "overrides generic team benefits. geo_evidence must be a short exact substring of "
         "description or location, empty when absent. Use concise Spanish lists, no global score."
         + (" Check each mandatory criterion against a quoted source before assigning points."
-           if variant=="evidence" else ""),
-        prepared,profile,config=config,variables={"covered": covered})
-    raw_response = result.model_dump_json()
+           if variant=="evidence" else ""))
+    return instruction, covered
+
+
+def validate_score(result, job, profile):
+    """Apply identical evidence, geography and profile checks to every provider."""
+    # Exempt only explicit statements in the actual posting, never an assistant's inference.
+    description=clean(job.get("description"))
+    exempt=[r for r in result.requirements if r.kind!="contract" and r.quote in description and re.fullmatch(
+        r"(?:No [\w /+-]{1,70} experience (?:needed|required)|No se requiere experiencia en [\w /+-]{1,60})[.!]?",r.quote,re.I)]
+    if exempt:
+        result._version["not_applicable"]=[r.name for r in exempt]
+        result.requirements=[r for r in result.requirements if r not in exempt]
+        result.missing_critical_requirements=[name for name in result.missing_critical_requirements if name not in result._version["not_applicable"]]
     evidence=clean(result.geo_evidence).strip('“”"')
     if not evidence or not any(evidence in clean(job.get(k)) for k in ("description","location","title")):
         evidence=clean(job.get("location"))
@@ -193,11 +213,12 @@ async def score(client, job, profile, *, config=None, variant="standard"):
     verified = {b.id:b.text for block in [*profile.experiences, *profile.projects]
                 if not getattr(block,"confidential",False) for b in block.bullets if b.verified}
     result._checked = audit(result.requirements,
-                            [clean(job.get(k)) for k in ("title","description","location")], verified)
+                            [clean(job.get(k)) for k in ("title","description","location")], verified,profile)
     result = geographic_check(job,result,profile.preferences.timezone,preferences.mexico(profile))
     from backend.dynamic import fingerprint
     result._version["profile_revision"] = fingerprint(profile)
-    ai_usage.mark_score(result,job,config,raw_response)
+    from datetime import UTC, datetime
+    result._version["evaluated_at"] = datetime.now(UTC).isoformat()
     return result
 
 
@@ -222,8 +243,14 @@ def geographic_check(job,result,zone="",mexico=True):
     loc=clean(job.get("location"))
     text=clean(job.get("description"))
     evidence=result.geo_evidence
+    from .geo_prefilter import INCLUSIVE, location_barrier
+    barrier = location_barrier(loc, text) if mexico else ""
+    if barrier:
+        result.remote_eligible = "incompatible"
+        result.geo_evidence = barrier
+        return result
     region=re.search(r"\b(APAC|EMEA|Bogot[aá]|S\.AMER|United States|US - Remote|Brazil|Colombia|Singapore|Japan|Poland|India)\b",loc,re.I)
-    if mexico and region and not re.search(r"Mexico|México|LATAM|Latin America|worldwide|global",loc,re.I) and not re.search(
+    if mexico and region and not INCLUSIVE.search(loc) and not re.search(
             r"executed globally|open worldwide|open to Mexico",text,re.I):
         # Conflicting location and country list need human confirmation.
         listed = re.search(r"\b(?:reside|located|based|live) in [^.;\n]{0,150}\b(?:M[eé]xico|LATAM|MX)\b",text,re.I)

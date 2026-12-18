@@ -69,10 +69,13 @@ def apply_position(cv,track,requirements,mode="auto"):
     eligible = [t for t in terms if any(contains(s,t) for g in cv.skills for s in g.items)]
     def rank(b):
         return story.rank(b,requirements,eligible,contains,mode)
-    for blocks in (cv.experiences,cv.projects):
+    for attr in ("experiences", "projects"):
+        blocks = getattr(cv, attr)
         for group in blocks:
             group.bullets.sort(key=lambda b:(not b.verified,rank(b)))
-        blocks.sort(key=lambda g:min((rank(b) for b in g.bullets if b.verified),default=(True,True,True,1)))
+        # Keep work experience in reverse-chronological order for ATS parsers.
+        if attr == "projects":
+            blocks.sort(key=lambda g:min((rank(b) for b in g.bullets if b.verified),default=(True,True,True,1)))
     bullets = sorted((b for g in cv.experiences+cv.projects for b in g.bullets if b.verified),key=rank)
     proof = {}
     for b in bullets:

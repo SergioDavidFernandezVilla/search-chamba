@@ -1,0 +1,198 @@
+{
+  "positive": [
+    [
+      "React",
+      "Built a dashboard in React 18."
+    ],
+    [
+      "Swift",
+      "Wrote an iOS client in Swift."
+    ],
+    [
+      "JavaScript",
+      "Implemented JavaScript input validation."
+    ],
+    [
+      "PostgreSQL",
+      "Deployed Postgres 15."
+    ],
+    [
+      "Go",
+      "Implemented a CLI in Golang."
+    ],
+    [
+      "TypeScript",
+      "Maintained a TypeScript compiler plugin."
+    ],
+    [
+      "AWS",
+      "Provisioned IAM roles in AWS."
+    ],
+    [
+      "GCP",
+      "Deployed a service to Google Cloud Platform."
+    ],
+    [
+      "CI/CD",
+      "Configured GitHub Actions for continuous integration."
+    ],
+    [
+      "Pruebas automatizadas",
+      "Added integration tests using pytest."
+    ],
+    [
+      "K8s",
+      "Managed a Kubernetes cluster."
+    ],
+    [
+      "Python",
+      "Shipped a Django application."
+    ],
+    [
+      "SQLite",
+      "Migrated local tables to SQLite."
+    ],
+    [
+      "C++",
+      "Developed simulations with C++17."
+    ],
+    [
+      "SQL",
+      "Developed MySQL queries."
+    ],
+    [
+      "Docker",
+      "Built Docker images for a deployment."
+    ],
+    [
+      "Azure or AWS",
+      "Provisioned an Azure VM."
+    ],
+    [
+      "API development",
+      "Built REST endpoints."
+    ],
+    [
+      "Node.js",
+      "Built NodeJS services."
+    ],
+    [
+      "Vue",
+      "Developed Vue.js components."
+    ],
+    [
+      "Authentication",
+      "Secured endpoints with OAuth."
+    ],
+    [
+      "C#",
+      "Built a C# service."
+    ],
+    [
+      "Terraform and AWS",
+      "Provisioned AWS resources using Terraform."
+    ],
+    [
+      "Redis",
+      "Cached API responses in Redis."
+    ]
+  ],
+  "negative": [
+    [
+      "Java",
+      "Built a JavaScript web app."
+    ],
+    [
+      "AWS",
+      "Would like to use AWS someday."
+    ],
+    [
+      "Swift",
+      "Provided swift support."
+    ],
+    [
+      "Production React",
+      "Built a React proof of concept locally."
+    ],
+    [
+      "Python",
+      "Wrote scripts in Ruby, not Python."
+    ],
+    [
+      "C++",
+      "Built a C# service."
+    ],
+    [
+      "React Native",
+      "Built React web applications."
+    ],
+    [
+      "Go",
+      "Coordinated a go-live meeting."
+    ],
+    [
+      "Redis and PostgreSQL",
+      "Implemented Redis caching."
+    ],
+    [
+      "SQL",
+      "Worked on NoSQL stores."
+    ],
+    [
+      "MLOps",
+      "Built software for mobile users."
+    ],
+    [
+      "Azure",
+      "No Azure experience."
+    ],
+    [
+      "Java",
+      "Learning Java in my free time."
+    ],
+    [
+      "Kubernetes",
+      "Planned a future Kubernetes rollout."
+    ],
+    [
+      "REST",
+      "Coordinated rest days."
+    ],
+    [
+      "AWS",
+      "Simulated AWS services locally with LocalStack."
+    ],
+    [
+      "SQL Server",
+      "Developed PostgreSQL queries."
+    ],
+    [
+      "Engineering management",
+      "Built an engineering dashboard."
+    ],
+    [
+      "Terraform",
+      "Used CloudFormation."
+    ],
+    [
+      "GraphQL",
+      "Integrated a REST service."
+    ],
+    [
+      "Node.js",
+      "Built an Express shipping calculator."
+    ],
+    [
+      "Production Docker",
+      "Tested Docker images only in a sandbox."
+    ],
+    [
+      "RAG",
+      "Never developed RAG systems."
+    ],
+    [
+      "Docker and Kubernetes",
+      "Deployed Docker images."
+    ]
+  ]
+}

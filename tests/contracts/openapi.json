@@ -569,6 +569,32 @@
         "title": "InventoryAction",
         "type": "object"
       },
+      "KeywordOverride": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "mandatory",
+              "preferred",
+              "ignored",
+              "reset"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "term": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Term",
+            "type": "string"
+          }
+        },
+        "required": [
+          "term",
+          "kind"
+        ],
+        "title": "KeywordOverride",
+        "type": "object"
+      },
       "MaintenanceBatch": {
         "properties": {
           "budget": {
@@ -1195,6 +1221,23 @@
         "title": "Revision",
         "type": "object"
       },
+      "SentCV": {
+        "properties": {
+          "format": {
+            "enum": [
+              "pdf",
+              "docx"
+            ],
+            "title": "Format",
+            "type": "string"
+          }
+        },
+        "required": [
+          "format"
+        ],
+        "title": "SentCV",
+        "type": "object"
+      },
       "Snapshot": {
         "properties": {
           "context": {
@@ -1578,6 +1621,22 @@
           }
         },
         "summary": "Submission Pdf"
+      }
+    },
+    "/ats-outcomes": {
+      "get": {
+        "operationId": "ats_outcomes_ats_outcomes_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ats Outcomes"
       }
     },
     "/automation": {
@@ -2150,6 +2209,44 @@
         "summary": "Discards"
       }
     },
+    "/evaluation-outcomes": {
+      "get": {
+        "operationId": "evaluation_outcomes_evaluation_outcomes_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Since",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Evaluation Outcomes"
+      }
+    },
     "/github/inventory": {
       "post": {
         "operationId": "inventory_github_inventory_post",
@@ -2549,6 +2646,43 @@
         "summary": "Check Answer"
       }
     },
+    "/jobs/{id}/cv-reports": {
+      "get": {
+        "operationId": "cv_reports_jobs__id__cv_reports_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cv Reports"
+      }
+    },
     "/jobs/{id}/draft": {
       "post": {
         "operationId": "draft_answer_jobs__id__draft_post",
@@ -2594,6 +2728,43 @@
           }
         },
         "summary": "Draft Answer"
+      }
+    },
+    "/jobs/{id}/evaluations": {
+      "get": {
+        "operationId": "evaluation_versions_jobs__id__evaluations_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Evaluation Versions"
       }
     },
     "/jobs/{id}/evidence": {
@@ -2759,6 +2930,53 @@
           }
         },
         "summary": "Preflight"
+      }
+    },
+    "/jobs/{id}/keyword-overrides": {
+      "put": {
+        "operationId": "set_keyword_override_jobs__id__keyword_overrides_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeywordOverride"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Keyword Override"
       }
     },
     "/jobs/{id}/pdf": {
@@ -3169,9 +3387,9 @@
         "summary": "Versions"
       }
     },
-    "/jobs/{id}/versions/{version}/pdf": {
+    "/jobs/{id}/versions/{version}/docx": {
       "get": {
-        "operationId": "version_pdf_jobs__id__versions__version__pdf_get",
+        "operationId": "version_docx_jobs__id__versions__version__docx_get",
         "parameters": [
           {
             "in": "path",
@@ -3212,7 +3430,165 @@
             "description": "Validation Error"
           }
         },
+        "summary": "Version Docx"
+      }
+    },
+    "/jobs/{id}/versions/{version}/pdf": {
+      "get": {
+        "operationId": "version_pdf_jobs__id__versions__version__pdf_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "preview",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Preview",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
         "summary": "Version Pdf"
+      }
+    },
+    "/jobs/{id}/versions/{version}/promote": {
+      "post": {
+        "operationId": "promote_version_jobs__id__versions__version__promote_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Promote Version"
+      }
+    },
+    "/jobs/{id}/versions/{version}/sent": {
+      "post": {
+        "operationId": "mark_version_sent_jobs__id__versions__version__sent_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "title": "Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SentCV"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark Version Sent"
       }
     },
     "/jobs/{key}/channel": {
@@ -4099,6 +4475,16 @@
               "default": 0,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Search Only",
+              "type": "boolean"
             }
           }
         ],

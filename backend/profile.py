@@ -1,7 +1,10 @@
 from pathlib import Path
+import re
+import unicodedata
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from jinja2 import Environment, StrictUndefined
+from markupsafe import Markup
 
 from backend.settings import ROOT, settings
 
@@ -38,6 +41,8 @@ class Bullet(Tagged):
     source_sha: str | None = Field(default=None,pattern=r"^[a-f0-9]{40,64}$")
     verified: bool
     text: str
+    es: str | None = None
+    variants: dict[str, str] = Field(default_factory=dict)
 
 
 class Experience(Tagged):
@@ -102,8 +107,41 @@ def load_profile():
     return usable(profile,inventory(settings))
 
 
+def resume_filename(profile, role="", ext="pdf", fallback="CV"):
+    def slug(value, limit=36):
+        plain = unicodedata.normalize("NFKD", value or "").encode("ascii", "ignore").decode("ascii")
+        parts = [p for p in re.split(r"[^A-Za-z0-9]+", plain) if p]
+        out = []
+        for part in parts:
+            if sum(len(x) for x in out) + len(out) + len(part) > limit and out:
+                break
+            out.append(part)
+        return "_".join(out)
+
+    personal = getattr(profile, "personal", {}) or {}
+    first = slug(personal.get("first_name", ""), 24)
+    last = slug(personal.get("last_name", "").split()[0] if personal.get("last_name") else "", 24)
+    base = "_".join(p for p in (first, last) if p)
+    if not base:
+        return f"{fallback}.{ext}"
+    role_slug = slug(re.sub(r"\([^)]*\)", " ", role or "").split("|")[0], 28)
+    suffix = f"{role_slug}_Resume" if role_slug else "Resume"
+    return f"{base}_{suffix}.{ext}"
+
+
 def render(profile):
-    env = Environment(undefined=StrictUndefined, finalize=lambda x: escape(x) if isinstance(x, str) else x)
+    def tex_href(url, label=None):
+        text = label if label is not None else url.removeprefix("https://").removeprefix("www.")
+        if not isinstance(url, str) or not re.fullmatch(r"https://[^\s\\{}]+", url):
+            return Markup(escape(str(text)))
+        safe_url = url.replace("%", r"\%").replace("#", r"\#")
+        return Markup(r"\href{" + safe_url + "}{" + escape(str(text)) + "}")
+
+    env = Environment(
+        undefined=StrictUndefined,
+        finalize=lambda x: x if isinstance(x, Markup) else (escape(x) if isinstance(x, str) else x),
+    )
+    env.filters["href"] = tex_href
     template = env.from_string(Path(__file__).with_suffix(".tex.j2").read_text(encoding="utf8"))
     return template.render(p=profile)
 

@@ -17,11 +17,12 @@ def key(text):
 
 
 def inventory(db, job, prompts):
-    limits = {key(p["question"]):{k:p.get(k) for k in ("max_length","word_limit","required")}
+    from backend.ats_diagnostics import risk
+    limits = {key(p["question"]):{**{k:p.get(k) for k in ("max_length","word_limit","required")}, "risk":risk(p["question"])}
               for p in prompts}
     with db:
         db.execute("""INSERT OR REPLACE INTO form_inventory(job_id,content_hash,questions_json)
-            SELECT id,content_hash,? FROM jobs WHERE id=? AND content_hash=? AND status='ready_for_review'""",
+            SELECT id,content_hash,? FROM jobs WHERE id=? AND content_hash=? AND status IN ('scored','ready_for_review')""",
             (json.dumps(limits),job["id"],job["content_hash"]))
 
 
@@ -119,7 +120,8 @@ def inspect(db, job_id, folder, profile, threshold):
                      or not set(position.get("proof",{}).values())<=selected):
         errors.append("La especialidad o sus evidencias no coinciden con el CV.")
     for req in analysis.get("requirements",[]):
-        if req["kind"]=="mandatory" and not selected.intersection(req.get("evidence_ids",[])):
+        if (req["kind"]=="mandatory" and req.get("evidence_relation")!="education"
+                and not selected.intersection(req.get("evidence_ids",[]))):
             errors.append("Falta evidencia en el CV para un requisito obligatorio.")
             break
     facts = {b.id:b.text for b in achievements(profile) if b.id in selected}

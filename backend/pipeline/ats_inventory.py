@@ -1,0 +1,168 @@
+"""Versioned extraction and evidence retrieval for existing assessments."""
+
+import re
+import json
+from hashlib import sha256
+from . import taxonomy
+from .assessment import Requirement, technologies, audit, assessment, GROUP
+from .ats_keywords import scan
+from .transfer import analogies
+from .ats3 import VERSION, positive, signals, DOMAIN_RX
+from .semantics import concepts, words, normalize
+from .ghost_filter import clean
+
+SKIP = re.compile(r"(?i)\b(?:no .{0,70} experience (?:needed|required)|not required|no se requiere|no es necesario)\b")
+CUE = re.compile(
+    r"(?i)\b(?:must have|required|requirements?|requisitos?|experience with|proficiency in|experiencia en|conocimientos de|imprescindible|mandatory|you have|you will|responsibilities|deberas|responsabilidades)\b"
+)
+OPTIONAL = re.compile(r"(?i)\b(?:nice.to.have|preferred|a plus|desirable|deseable|opcional|optional|ideally|bonus)\b")
+WORD = re.compile(r"(?<!\w)(?:[A-Z]+[a-z]+[A-Z][a-zA-Z0-9]*|[A-Z][a-z]+[A-Z][A-Za-z0-9]+|[A-Z]{2,8})(?!\w)")
+NOISE = taxonomy.novel_noise()
+
+
+def locate(name, sources):
+    # Restore verbatim text only when a sufficiently specific literal fragment is present.
+    candidate = " ".join(name.split()).strip(" .…")
+    if len(candidate) < 12:
+        return ""
+    for src in sources:
+        match = re.search(r"(?<!\w)" + re.escape(candidate) + r"(?!\w)", src, re.I)
+        if match:
+            return match.group()
+    return ""
+
+
+def gaps(job, requirements):
+    """Candidate clauses only. An assistant must approve their scope and priority."""
+    description = clean(job["description"])
+    cited = " ".join(r.get("quote", "") for r in requirements).casefold()
+    snippets = []
+    for clause in re.split(r"(?<=[.;!?])\s+|[•●]", description):
+        clause = clause.strip()
+        if not 15 <= len(clause) <= 600 or SKIP.search(clause):
+            continue
+        if not (CUE.search(normalize(clause)) or OPTIONAL.search(clause)):
+            continue
+        tags = sorted({m.group() for m in GROUP.finditer(clause) if m.group().lower() not in cited})
+        if tags and clause in description:
+            snippets.append(dict(quote=clause, keywords=tags[:12], suggested="preferred" if OPTIONAL.search(clause) else "review"))
+    return snippets[:20]
+
+
+def fact_index(profile):
+    return {
+        b.id: b.text
+        for block in profile.experiences + profile.projects
+        if not getattr(block, "confidential", False)
+        for b in block.bullets
+        if b.verified
+    }
+
+
+def features(text):
+    norm = positive(text)
+    tech = set().union(*technologies(norm))
+    if tech & {"postgresql", "sqlite", "mysql"}:
+        tech.add("sql")
+    if tech & {"django", "fastapi", "flask"}:
+        tech.add("python")
+    return tech, concepts(norm), signals(norm, DOMAIN_RX), words(norm)
+
+
+def related(req, index):
+    target = features(req["name"])
+    if not any(target[:3]):
+        target = features(req["quote"])
+    rank = []
+    for key, features_ in index.items():
+        parts = [len(a & b) for a, b in zip(target, features_)]
+        value = sum(x * w for x, w in zip(parts, (6, 4, 3, 1)))
+        if sum(parts[:3]) or parts[3] >= 2:
+            rank.append((-value, key))
+    return [k for _, k in sorted(rank)[:4]]
+
+
+def recover(job, analysis, profile, index=None):
+    sources = [clean(job.get(k)) for k in ("title", "location", "description")]
+    facts = fact_index(profile)
+    if index is None:
+        index = {key: features(value) for key, value in facts.items()}
+    requests = []
+    proposals = {}
+    restored = 0
+    for i, old in enumerate(analysis["requirements"]):
+        item = {k: old[k] for k in Requirement.model_fields if k in old}
+        quote = " ".join(item["quote"].split())
+        if not quote or not any(quote in s for s in sources):
+            quote = locate(item["name"], sources)
+            restored += int(bool(quote))
+        item["quote"] = quote
+        keywords = [t for t in item.get("keywords", []) if t in quote]
+        keywords.extend(
+            m.group() for m in WORD.finditer(quote) if m.group().casefold() not in NOISE and m.group().casefold() in item["name"].casefold()
+        )
+        item["keywords"] = list(dict.fromkeys(keywords))[:12]
+        if quote and item["kind"] != "contract" and item["status"] != "missing":
+            candidates = related(item, index)
+            proposals[i] = candidates
+            if item["status"] == "unknown" and re.fullmatch(
+                r"(?:experience with |experiencia con )?(?:bases de datos |databases? )?nosql(?: databases?)?(?: \(e\.g\.,? mongodb\))?\.?",
+                normalize(quote),
+            ) and normalize(item["name"]) == "nosql":
+                item.update(status="met", evidence_ids=[k for k, f in index.items() if f[0] & {"mongodb", "dynamodb"}],
+                            explanation="Uso de una base de datos NoSQL acreditado en logros verificados.")
+            elif item["status"] == "unknown" and not old.get("evidence_relation"):
+                # Never turn soft criteria, dates or scope into a match by keyword retrieval alone.
+                label = normalize(item["name"])
+                residue = GROUP.sub(" ", label)
+                residue = re.sub(
+                    r"(?i)\b(proficien(?:t|cy)|in|with|skills?|experience|familiarity|language[s]?|and|or|o|y|de|en|con|strong|manejo|dominio|conocimientos?|basicos?|experiencia|programming)\b",
+                    "",
+                    residue,
+                )
+                if (
+                    not re.search(r"\w", residue)
+                    and len(label) <= 58
+                    and list(technologies(label))
+                    and not signals(label)
+                    and not re.search(
+                        r"\b(years?|anos?|advanced|expert|production|profund\w*|native|scale|troubleshoot\w*|senior|large|design|experience with|domain|platforms?|paises|must|hands.on|services?|reimplementations?)\b",
+                        normalize(quote),
+                    )
+                    and len(quote) <= 110
+                    and not SKIP.search(quote)
+                ):
+                    item.update(status="met", evidence_ids=candidates, explanation="Coincidencia técnica recuperada de logros verificados.")
+            elif item["status"] in ("met","equivalent") and not item["evidence_ids"] and not old.get("evidence_relation"):
+                item["evidence_ids"] = candidates
+        requests.append(Requirement.model_validate(item))
+    checked = audit(requests, sources, facts, profile)
+    for i, (old, row) in enumerate(zip(analysis["requirements"], checked, strict=True)):
+        if row["status"] == "unknown" and old.get("evidence_relation"):
+            row.setdefault("evidence_relation", old["evidence_relation"])
+        if row["kind"] == "contract" and old.get("reviewed_at"):
+            row.update(old)
+        if row["status"] == "unknown" and old["status"] in ("met", "equivalent"):
+            row["explanation"] = "El verificador actual no pudo corroborar todos los criterios. Revisa la fuente."
+        if row["quote"]:
+            row["offset"] = next(
+                ((k, src.index(row["quote"])) for k, src in zip(("title", "location", "description"), sources) if row["quote"] in src), None
+            )
+        row["suggested_ids"] = proposals.get(i, []) if row["status"] == "unknown" else []
+    kw = scan(job, checked, "")
+    data = dict(analysis, requirements=checked)
+    data.update(assessment(data))
+    data["matched_requirements"] = [r["name"] for r in checked if r["status"] in ("met", "equivalent")]
+    data["summary"] = ", ".join(data["matched_requirements"]) or "Sin coincidencias verificadas"
+    data["ats3"] = dict(
+        version=VERSION,
+        evidence_revision="3.2",
+        transferable=analogies(checked, facts),
+        recovered_quotes=restored,
+        missing_quotes=sum(not x.get("quote") for x in checked),
+        terms=kw["total"],
+        uncertain=kw["low_confidence"],
+        unreviewed=gaps(job, checked),
+        requirement_hash=sha256(json.dumps(checked, sort_keys=True).encode()).hexdigest(),
+    )
+    return data

@@ -19,7 +19,7 @@ from backend.pipeline.scoring import Strict, ask
 from backend.poll import database
 from backend.ats import Poller
 from backend.vacancies import check, VerificationError, availability
-from backend.profile import load_profile
+from backend.profile import load_profile, resume_filename
 from backend.settings import settings
 
 SCAN = Path(__file__).with_name("fields.js").read_text(encoding="utf8")
@@ -150,7 +150,10 @@ async def populate(page, ats, profile, pdf, client, demo):
     if pdf and not demo and len(files)==1:
         f = files[0]
         if f in await page.evaluate(SCAN):
-            await locator(page,f).set_input_files(pdf)
+            path = Path(pdf)
+            await locator(page, f).set_input_files(
+                {"name": resume_filename(profile, ext="pdf"), "mimeType": "application/pdf", "buffer": path.read_bytes()}
+            )
             completed.append(f["ref"])
     after = await page.evaluate(SCAN)
     await page.evaluate("window.scrollTo(0,document.documentElement.scrollHeight)")

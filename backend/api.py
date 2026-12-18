@@ -18,7 +18,7 @@ from backend.profile import load_profile as load_profile
 app = FastAPI(title="Chamba", lifespan=lifespan)
 origins = ["http://localhost:3000", "http://127.0.0.1:3000"]
 app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET","POST","PUT"],
-                   allow_headers=["Content-Type","X-Chamba"])
+                   allow_headers=["Content-Type","X-Chamba"], expose_headers=["Content-Disposition"])
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost","127.0.0.1","testserver"])
 
 
