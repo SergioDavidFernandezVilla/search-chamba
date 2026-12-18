@@ -7,11 +7,16 @@ import json
 import re
 import sqlite3
 
-from backend.pipeline.privacy import outbound
+from backend.pipeline.privacy import assistant_context, outbound
 from backend.pipeline.positioning import contains, FOCUS
 
 
 def fingerprint(profile):
+    facts = assistant_context({}, profile)["profile"]
+    return sha256(json.dumps(facts, sort_keys=True).encode()).hexdigest()
+
+
+def legacy_fingerprint(profile):
     facts = outbound("Score", {}, profile)["profile"]
     return sha256(json.dumps(facts, sort_keys=True).encode()).hexdigest()
 

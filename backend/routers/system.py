@@ -64,6 +64,7 @@ async def cycle(limit, *, search_only=False):
                 ghost.prepare(db,metrics=metrics)
                 log(str(metrics))
                 if search_only:
+                    log("Búsqueda terminada. Las vacantes nuevas quedan pendientes de evaluación.")
                     if failures:
                         state["error"]=f"Fallaron {failures} consultas de portales. Revisa el registro."
                     return
@@ -101,12 +102,12 @@ async def cycle(limit, *, search_only=False):
 
 
 @router.post("/sync",status_code=202)
-async def sync(limit:int=0):
+async def sync(limit:int=0, search_only:bool=False):
     if state["running"] or state["browser"] or limit<0:
         raise HTTPException(409,"Hay una tarea en curso o el límite es inválido")
     state.update(running=True,logs=[],error=None)
     log("Consultando portales activos")
-    launch(cycle(limit))
+    launch(cycle(limit, search_only=True) if search_only else cycle(limit))
     return state
 
 

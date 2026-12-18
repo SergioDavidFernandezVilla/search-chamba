@@ -6,9 +6,17 @@ GET /docs/oauth2-redirect
 HEAD /docs/oauth2-redirect
 GET /redoc
 HEAD /redoc
+GET /jobs/{id}/evaluations
+GET /evaluation-outcomes
 GET /jobs
 GET /jobs/{id}/versions
+GET /jobs/{id}/cv-reports
+GET /ats-outcomes
+GET /jobs/{id}/versions/{version}/docx
 GET /jobs/{id}/versions/{version}/pdf
+POST /jobs/{id}/versions/{version}/promote
+POST /jobs/{id}/versions/{version}/sent
+PUT /jobs/{id}/keyword-overrides
 GET /queue
 PUT /jobs/{id}/favorite
 GET /jobs/{id}

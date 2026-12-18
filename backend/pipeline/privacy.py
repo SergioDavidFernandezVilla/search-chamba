@@ -39,6 +39,37 @@ def redact(value, names=None):
     return names.sub("[omitido]",value) if names else value
 
 
+def assistant_context(job, profile):
+    """Local chamba_eval only. Keep the provider payload unchanged."""
+    payload = outbound("Score", job, profile)
+    facts = payload["profile"]
+    names = sensitive_names(profile)
+    facts.update(redact(dict(summary=profile.summary, education=profile.education), names))
+    for kind in ("experiences", "projects"):
+        existing = {item["id"]: item for item in facts[kind]}
+        for block in getattr(profile, kind):
+            if getattr(block, "confidential", False):
+                continue
+            item = existing.get(block.id)
+            if item is None:
+                item = dict(id=block.id, bullets=[])
+                facts[kind].append(item)
+            if kind == "experiences":
+                item.update(redact(dict(role=block.role, dates=block.dates, location=block.location), names))
+            else:
+                item.update(redact(dict(name=block.name, stack=block.stack), names))
+            # Expose optional verified translations/variants only when populated so existing fingerprints remain stable.
+            extras = {
+                b.id: {k: v for k, v in (("es", getattr(b, "es", None)), ("variants", getattr(b, "variants", None) or None)) if v}
+                for b in block.bullets
+                if b.verified
+            }
+            for entry in item["bullets"]:
+                if extras.get(entry["id"]):
+                    entry.update(redact(extras[entry["id"]], names))
+    return payload
+
+
 def outbound(operation, job, profile, questions=None):
     if operation not in CATEGORIES:
         raise ValueError("Operación sin contrato de privacidad")

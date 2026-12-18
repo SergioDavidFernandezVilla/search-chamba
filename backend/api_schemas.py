@@ -20,3 +20,12 @@ class Check(BaseModel):
 class Approval(BaseModel):
     revision: str
     confirmed: Literal[True]
+
+
+class SentCV(BaseModel):
+    format: Literal["pdf", "docx"]
+
+
+class KeywordOverride(BaseModel):
+    term: str = Field(min_length=1, max_length=100)
+    kind: Literal["mandatory", "preferred", "ignored", "reset"]

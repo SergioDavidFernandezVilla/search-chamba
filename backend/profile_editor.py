@@ -118,6 +118,8 @@ def save(revision, data):
             for bullet in group.bullets:
                 if bullet.id in facts and bullet.text!=facts[bullet.id]:
                     bullet.id = "fact_"+uuid4().hex
+                    bullet.es = None
+                    bullet.variants = {}
         categories = [g.category.strip().casefold() for g in profile.skills]
         if len(categories)!=len(set(categories)) or any(not g.items for g in profile.skills):
             raise HTTPException(422,"Cada categoría debe ser única y contener competencias.")

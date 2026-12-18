@@ -1,0 +1,301 @@
+"""Local ATS diagnostics, independent of hiring outcomes and any proprietary parser."""
+
+import json
+import re
+from pydantic import BaseModel, Field, ConfigDict
+from urllib.parse import urlsplit
+from collections import defaultdict
+from statistics import median
+
+from backend.learning import MATURITY, MIN_GROUP
+from backend.conversions import interval, milestones
+from backend.pipeline.semantics import normalize
+
+PROVIDERS = {
+    "Greenhouse": (("greenhouse.io", "greenhouse.com"), "Comprueba contacto y preguntas obligatorias antes de enviar."),
+    "Lever": (("lever.co",), "Revisa términos literales en experiencia y competencias."),
+    "Ashby": (("ashbyhq.com",), "Contrasta cada criterio con un logro y revisa el formulario."),
+    "Workday": (("myworkdayjobs.com", "myworkdaysite.com"), "Revisa la importación de puestos, empresas y fechas."),
+    "SmartRecruiters": (("smartrecruiters.com",), "Comprueba la ficha importada y los campos requeridos."),
+    "iCIMS": (("icims.com",), "Revisa encabezados y experiencia en la vista importada."),
+    "Workable": (("workable.com",), "Comprueba los campos importados y las preguntas obligatorias."),
+    "Recruitee": (("recruitee.com",), "Verifica enlaces y respuestas del formulario antes de enviar."),
+    "Teamtailor": (("teamtailor.com",), "Revisa perfil importado, idioma y preguntas de filtrado."),
+    "Pinpoint": (("pinpointhq.com",), "Comprueba adjunto, datos de contacto y preguntas del portal."),
+    "BambooHR": (("bamboohr.com",), "Revisa experiencia y fechas en el formulario de postulación."),
+    "Rippling": (("rippling.com",), "Verifica los campos extraídos y preguntas eliminatorias."),
+    "Dover": (("dover.com",), "Contrasta el CV con las preguntas específicas del rol."),
+    "Gem": (("gem.com",), "Revisa enlaces públicos y preguntas obligatorias."),
+    "BreezyHR": (("breezy.hr",), "Verifica la extracción de puestos y datos de contacto."),
+    "JazzHR": (("applytojob.com",), "Comprueba experiencia y formación importadas."),
+    "Taleo": (("taleo.net",), "Usa formato limpio y revisa cada empleo y fecha importados."),
+    "SuccessFactors": (("successfactors.com", "successfactors.eu"), "Revisa títulos, fechas y campos obligatorios."),
+    "Jobvite": (("jobvite.com",), "Comprueba la lectura de habilidades y experiencia."),
+}
+DEFAULT = {"technical": 25, "semantic": 25, "experience": 15, "education": 10, "readability": 10, "people": 5, "bonus": 5, "writing": 5}
+
+
+def destination(url):
+    try:
+        host = (urlsplit(url).hostname or "").lower().rstrip(".")
+    except ValueError:
+        host = ""
+    for name, (domains, hint) in PROVIDERS.items():
+        if any(host == domain or host.endswith("." + domain) for domain in domains):
+            return name, hint
+    return None, "Confirma el portal final y revisa manualmente el formulario."
+
+
+class PublicQuestion(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    label: str = Field(
+        min_length=1, max_length=250, description="Solo pregunta pública. Nunca incluyas respuestas ni información personal."
+    )
+    required: bool
+
+
+class PublicForm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    host: str = Field(pattern=r"^[a-zA-Z0-9.-]{2,180}$", description="Dominio observado del formulario final, sin ruta ni parámetros.")
+    questions: list[PublicQuestion] = Field(max_length=100)
+
+
+def screening(db, job, analysis, form=None):
+    provider, hint = destination(job["url"])
+    row = db.execute(
+        "SELECT questions_json FROM form_inventory WHERE job_id=? AND content_hash=?", (job["id"], job["content_hash"])
+    ).fetchone()
+    inventory = json.loads(row[0]) if row else {}
+    if form:
+        provider, hint = destination("https://" + form.host)
+        inventory = {i: dict(required=q.required, risk=risk(q.label)) for i, q in enumerate(form.questions)}
+    blockers = [r["name"] for r in analysis["requirements"] if r["kind"] == "contract" and not r.get("reviewed_at")]
+    return dict(
+        provider=provider,
+        checklist={
+            "Greenhouse": ["contact", "roles", "education"],
+            "Workday": ["company", "role", "dates", "attribution"],
+            "Lever": ["skills", "attribution", "projects"],
+            "Ashby": ["attribution", "projects", "skills"],
+            "SmartRecruiters": ["contact", "company", "dates"],
+            "iCIMS": ["contact", "roles", "education", "skills"],
+        }.get(provider, ["contact", "roles", "skills", "education", "projects"]),
+        hint=hint,
+        required=sum(bool(v.get("required")) for v in inventory.values())
+        if (form and form.questions) or (not form and inventory)
+        else None,
+        source="public" if form else "professional" if row else "listing",
+        restrictions=blockers,
+        geography=analysis.get("remote_eligible", "uncertain"),
+        risks=sorted({v["risk"] for v in inventory.values() if v.get("risk")}),
+    )
+
+
+def risk(prompt):
+    for label, pattern in (
+        ("Permiso de trabajo", r"sponsor|work authori|visa\b|permiso de trabajo"),
+        ("Residencia", r"located|based in|resid|relocal|relocat|ubicacion"),
+        ("Disponibilidad", r"availability|start date|disponibilidad|horario|time zone"),
+        ("Formación", r"degree|gpa|diploma|licenciatura|promedio"),
+        ("Experiencia", r"years|anos de experiencia"),
+        ("Idioma", r"fluen|language|idioma|ingles"),
+    ):
+        if re.search(pattern, normalize(prompt)):
+            return label
+    return None
+
+
+def category(r):
+    q = normalize(r.get("quote", "") + " " + r["name"])
+    if r["kind"] != "mandatory":
+        return "bonus"
+    if re.search(r"licenciatura|degree|bachelor|b\.s\.|promedio|gpa|education|graduat|maestria", q):
+        return "education"
+    if re.search(
+        r"comunicacion|communication|collaborat|colaboracion|teamwork|liderazgo|leadership|mentoring|learn, grow|apoyo a otros", q
+    ):
+        return "people"
+    if re.search(r"years|anos|track record|responsibilit|shipping|entrega|experiencia|industry experience|solving hard problems", q):
+        return "experience"
+    return "technical"
+
+
+def questions(requirements):
+    prompts = {
+        "education": "¿Qué formación o promedio documentado aplica?",
+        "experience": "¿Qué entregaste, en qué puesto y en qué fechas?",
+        "people": "¿Con quién trabajaste, qué explicaste o documentaste y qué resultado hubo?",
+        "technical": "¿Dónde utilizaste esta tecnología y con qué resultado?",
+    }
+    return [
+        dict(requirement=r["name"], prompt=prompts[category(r)])
+        for r in requirements
+        if r["kind"] == "mandatory" and r["status"] not in ("met", "equivalent")
+    ]
+
+
+def diagnose(report, analysis, draft, lines, weights=None):
+    ats = report["ats"]
+    groups = defaultdict(list)
+    evaluated = [r for r in analysis["requirements"] if r["kind"] != "contract"]
+    for row, req in zip(report["requirements"], evaluated, strict=True):
+        group = category(req)
+        groups[group].append(row["state"] == "included")
+        row["category"] = group
+        row["source"] = row.get("relation") or req.get("evidence_relation", "")
+        row["match"] = (
+            "equivalent"
+            if row["state"] == "included" and (row.get("equivalent") or req["status"] == "equivalent")
+            else "partial"
+            if row.get("transfer") or row["source"] == "partial"
+            else "missing"
+            if req["status"] == "missing"
+            else row["state"]
+        )
+        if row.get("transfer"):
+            row["reason"] = row["transfer"]["topic"] + ". " + row["transfer"]["limit"]
+        if not row.get("reason") and req["status"] == "unknown":
+            row["reason"] = req.get("explanation", "")
+        if not row.get("reason") and row["state"] == "included":
+            row["reason"] = req.get("explanation", "")
+    report["not_applicable"] = analysis.get("not_applicable", [])
+    rubric = dict(DEFAULT)
+    if weights:
+        if set(weights) != set(DEFAULT) or sum(weights.values()) != 100 or any(type(v) != int or v < 1 for v in weights.values()):
+            raise LookupError("Los ocho pesos deben ser enteros positivos y sumar 100.")
+        rubric.update(weights)
+    kw = ats["keywords"]
+    writing = [
+        len(draft.summary.split()) <= 65,
+        len(draft.headline) <= 80,
+        all(len(text.split()) <= 45 for _, text in lines),
+        all(len(text.split()) >= 5 for _, text in lines),
+    ]
+    values = {k: round(100 * sum(v) / len(v)) for k, v in groups.items()}
+    values.update(semantic=report["percent"], readability=ats["readability"], writing=round(100 * sum(writing) / len(writing)))
+    if kw["percent"] is not None and not kw.get("low_confidence"):
+        values["technical"] = kw["percent"]
+    technical_provisional = False
+    if "writing" in ats:
+        w = ats["writing"]
+        writing.extend([not w["weak"], not w["repeated"], not w["long"], bool(w["measured"])])
+        # Score presentation only. Fit is measured separately against all requirements.
+        # Group breakdowns remain available on individual requirements.
+        values = dict(writing=round(100 * sum(writing) / len(writing)), semantic=report["supported_percent"])
+        quotes_ok = not kw.get("quote_uncertain", kw["low_confidence"])
+        if kw["supported_total"] >= 3 and quotes_ok:
+            values["technical"] = round(100 * kw["supported_found"] / kw["supported_total"])
+            technical_provisional = bool(kw.get("review"))
+        included = [r for r in report["requirements"] if r["kind"] == "mandatory" and r["state"] == "included" and r["evidence_ids"]]
+        eligible = [r for r in included if set(r["evidence_ids"]) & set(report["bullet_ids"])]
+        if eligible:
+            values["experience"] = min(100, round(100 * ats["top_evidence"] / len(eligible)))
+    active = {k: v for k, v in values.items() if v is not None}
+    points = sum(rubric[k] * v for k, v in active.items())
+    return dict(
+        version=4 if "writing" in ats else 3,
+        components=values,
+        weights=rubric,
+        effective_weights={k: round(100 * rubric[k] / sum(rubric[n] for n in active), 1) for k in active},
+        quality=round(points / sum(rubric[k] for k in active), 1),
+        technical_provisional=technical_provisional,
+        questions=questions([r for r, row in zip(evaluated, report["requirements"]) if row["state"] != "included"]),
+        writing_checks=writing,
+        review_needed=not ats.get("document_pass", ats["order"])
+        or bool(kw.get("review"))
+        or any(r["kind"] == "mandatory" and r["state"] != "included" for r in report["requirements"]),
+    )
+
+
+def outcomes(db):
+    rows = db.execute(
+        """SELECT v.job_id,r.report,a.format,e.stage,(julianday(e.recorded_at)-julianday(b.submitted_at))*24 hours,v.track,
+             j.company_id,julianday(b.submitted_at)-julianday(j.published_at)
+      FROM ats_outcomes a JOIN applications b ON b.job_id=a.job_id
+      JOIN jobs j ON j.id=a.job_id
+      JOIN cv_versions v ON v.id=a.version_id AND v.job_id=a.job_id JOIN tailored_cv_reports r ON r.version_id=v.id
+      LEFT JOIN application_events e ON e.job_id=b.job_id AND julianday(e.recorded_at)>=julianday(b.submitted_at)
+      WHERE julianday('now')-julianday(b.submitted_at)>=? ORDER BY b.job_id,julianday(e.recorded_at),e.id""",
+        (MATURITY,),
+    )
+    jobs = {}
+    segments = {}
+    for key, raw, fmt, stage, hours, track, company, age in rows:
+        if key not in jobs:
+            report = json.loads(raw)
+            name = report["screening"]["provider"] or "Sin confirmar"
+            score = report["diagnosis"]["quality"]
+            fit = report.get("percent")
+            kw = (report.get("ats") or {}).get("keywords") or {}
+            kw_pct = kw.get("percent")
+            segments[key] = {
+                "Especialidad": track or "general",
+                "Empresa": str(company),
+                "Formato": fmt,
+                "Proveedor": name,
+                "Estrategia": report.get("strategy"),
+                "Idioma": (report.get("language") or "").upper() or None,
+                "Palabras clave": None if kw_pct is None else "90–100 %" if kw_pct >= 90 else "70–89 %" if kw_pct >= 70 else "<70 %",
+                "Solo habilidades": "Sí" if kw.get("skills_only") else "No" if "skills_only" in kw else None,
+                "Proyectos": " + ".join(report.get("project_ids", [])),
+                "Antigüedad": None if age is None or age < 0 else "Hasta 7 días" if age <= 7 else "Más de 7 días",
+                "Cobertura": None if fit is None else "80–100 %" if fit >= 80 else "50–79 %" if fit >= 50 else "<50 %",
+            }
+            jobs[key] = (
+                (
+                    name,
+                    fmt,
+                    "95+" if score >= 95 else "80–94" if score >= 80 else "<80",
+                    track or "general",
+                    report["diagnosis"].get("version", 3),
+                ),
+                [],
+            )
+        if stage:
+            jobs[key][1].append((stage, hours))
+    groups = defaultdict(list)
+    samples = defaultdict(list)
+    for key, (group, events) in jobs.items():
+        outcome = milestones(events)
+        stages = {stage for stage, _ in events}
+        rej_hours = [h for stage, h in events if stage == "rejected" and h is not None and h >= 0]
+        fast_rej = bool(rej_hours and min(rej_hours) <= 72 and not (stages & {"screen", "technical", "final", "interview", "offer"}))
+        groups[group].append((*outcome, fast_rej))
+        for dimension, label in segments[key].items():
+            if label:
+                samples[(dimension, label, group[-1])].append(bool({"interview", "offer"}.intersection(outcome[0])))
+    result = []
+    for (name, fmt, band, track, version), items in groups.items():
+        n = len(items)
+        successes = sum("interview" in x[0] or "offer" in x[0] for x in items)
+        delays = [x[2] for x in items if x[2] is not None]
+        result.append(
+            dict(
+                provider=name,
+                track=track,
+                version=version,
+                observed_percent=round(100 * successes / n, 1) if n >= MIN_GROUP else None,
+                format=fmt,
+                band=band,
+                n=n,
+                interviews=successes,
+                rejected=sum("rejected" in x[0] for x in items),
+                fast_rejected=sum(bool(x[-1]) for x in items),
+                response_hours=round(median(delays), 1) if delays else None,
+                interval=interval(successes, n) if n >= MIN_GROUP else None,
+            )
+        )
+    observations = [
+        dict(
+            dimension=d,
+            label=label,
+            version=version,
+            n=len(flags),
+            interviews=sum(flags),
+            rate=round(100 * sum(flags) / len(flags), 1),
+            interval=interval(sum(flags), len(flags)),
+        )
+        for (d, label, version), flags in samples.items()
+        if len(flags) >= MIN_GROUP
+    ]
+    return dict(groups=result, observations=observations, minimum=MIN_GROUP, days=MATURITY)

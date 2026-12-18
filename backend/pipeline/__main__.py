@@ -40,6 +40,9 @@ async def process(db, client, job, profile, threshold, folder, filter_only=False
         with measure(db, job["id"]):
             result = await score(client, job, profile)
         analysis = result.record()
+        if analysis.get("requirements"):
+            from .ats_inventory import recover
+            analysis = recover(job, analysis, profile)
         serialized = json.dumps(analysis)
         with db:
             changed = db.execute("""UPDATE jobs SET status='scored',match_score=?,remote_eligible=?,

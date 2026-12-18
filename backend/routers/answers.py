@@ -34,7 +34,9 @@ def editable_job(id, revision=None):
 
 @router.post("/jobs/{id}/questions")
 async def questions(id:int):
-    job = editable_job(id)
+    job = detail(id)
+    if job["status"] not in ("scored", "ready_for_review") or job["availability"] in ("closed", "expired"):
+        raise HTTPException(409, "La vacante no admite consultar preguntas.")
     try:
         if job["ats"]=="greenhouse":
             with closing(connect()) as db:

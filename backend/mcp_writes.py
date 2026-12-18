@@ -30,6 +30,32 @@ def approve(message):
         return False
 
 
+def approve_queue(rows, engine, model, count):
+    """Show every proposed change before accepting. Closing or timing out cancels."""
+    return review_dialog("queue_dialog.py",[rows,engine,model,count])
+
+
+def approve_cv(job_id,title,report,summary,lines):
+    return review_dialog("cv_dialog.py",[job_id,label(title),report,summary,lines])
+
+
+def review_dialog(filename, payload):
+    if os.name != "nt":
+        return False
+    import json
+    import subprocess
+    import sys
+    from pathlib import Path
+    try:
+        dialog = Path(__file__).with_name(filename)
+        result = subprocess.run([sys.executable, "-I", str(dialog)], timeout=310,
+                                input=json.dumps(payload).encode(),
+                                stdout=subprocess.PIPE, creationflags=subprocess.CREATE_NO_WINDOW)
+        return result.returncode == 0 and result.stdout.strip() == b"approved"
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def label(value):
     return "".join(c if c.isprintable() else " " for c in text(value, 85))
 

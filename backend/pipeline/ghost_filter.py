@@ -8,14 +8,25 @@ from urllib.parse import urlsplit
 import yaml
 from backend.ats import normalize_category
 from backend.settings import ROOT, settings
-from .geo_prefilter import GEO, incompatible, target
+from .geo_prefilter import GEO, incompatible, target, location_barrier
 
 BLOCKLIST = getattr(settings, "blocklist_path", ROOT / "config/blocklist.yaml")
 GHOST = {"talent_pool","ai_training_gig","ghost_job_suspected","repost_loop","custom_blocked"}
 
 
+BLOCK_TAGS = re.compile(r"(?i)<(?:br|/p|/div|/li|/tr|/h[1-6]|li|p|div|h[1-6]|section|article|ul|ol)\b[^>]*>")
+
+
 def clean(text):
     return " ".join(re.sub("<[^>]+>", " ", html.unescape(text or "")).split())
+
+
+def blocks(text):
+    """Preserve HTML paragraph, heading and list boundaries as separate lines."""
+    raw = html.unescape(text or "").replace("\r\n", "\n").replace("\r", "\n")
+    raw = BLOCK_TAGS.sub("\n", raw)
+    raw = re.sub("<[^>]+>", " ", raw)
+    return [" ".join(line.split()) for line in raw.splitlines() if line.strip()]
 
 
 def norm(text):
@@ -83,7 +94,7 @@ def reject(job, profile=None, *, policy=None, now=None, geo=True, country_code=N
     if "unrelated_role" not in waived and not target(title):
         return "unrelated_role"
     from backend.preferences import mexico
-    if geo and (country_code=="MX" if country_code else mexico(profile)) and (incompatible(job.get("location"),clean(job.get("description"))) or incompatible("",title)):
+    if geo and GEO not in waived and (country_code=="MX" if country_code else mexico(profile)) and (incompatible(job.get("location"),clean(job.get("description"))) or incompatible("",title) or location_barrier(job.get("location"),clean(job.get("description")))):
         return GEO
 
 
@@ -122,6 +133,8 @@ def classify(rows, now=None, policy=None, geo=True):
             for j in group:
                 if j!=best:
                     duplicates[j["id"]]=best["id"]
+                    if reasons.get(j["id"]) == GEO:
+                        reasons.pop(j["id"])
         for j in group:
             dt=min(dates(j),default=None)
             if j["id"] not in duplicates and dt and now-timedelta(days=45)<=dt<=now:
@@ -185,9 +198,17 @@ def prepare(db,reset=False,*,metrics=None):
                 db.execute("UPDATE jobs SET duplicate_of=? WHERE id=?",(parent,key))
             reason=reasons.get(key) or ("duplicate_location" if parent else None)
             if reason or reset or j["duplicate_of"] or j["status"]=="rejected_filter":
+                details = {"summary":reason,"reason":reason}
+                if reason == GEO:
+                    if j["status"] in ("scored","ready_for_review"):
+                        from backend.maintenance import archive
+                        archive(db,key,"geo_filter")
+                    barrier = location_barrier(j.get("location"),clean(j.get("description")))
+                    if barrier:
+                        details["geo_evidence"] = barrier[:180]
                 db.execute("""UPDATE jobs SET status=?,match_score=NULL,remote_eligible=NULL,
                     llm_rationale_json=? WHERE id=? AND status NOT IN ('submitted','skipped')""",("rejected_filter" if reason else "new",
-                    json.dumps({"summary":reason,"reason":reason}) if reason else None,key))
+                    json.dumps(details) if reason else None,key))
     return rows,reasons,duplicates
 
 

@@ -23,7 +23,8 @@ def achievements(cv):
 
 def evidence(requirements):
     return [set(r["evidence_ids"]) for r in requirements
-            if r["kind"] == "mandatory" and r["status"] in ("met", "equivalent")]
+            if r["kind"] == "mandatory" and r["status"] in ("met", "equivalent")
+            and r.get("evidence_relation") != "education"]
 
 
 def optimize(cv, profile, requirements):
@@ -56,7 +57,9 @@ def optimize(cv, profile, requirements):
                 block.bullets.extend(b for b in additions if b.id not in used)
         for group in blocks:
             group.bullets.sort(key=lambda b: (b.id not in critical, b.id not in relevant))
-        blocks.sort(key=lambda g: not any(b.id in critical for b in g.bullets))
+        # Preserve reverse-chronological order for work experience; only reorder projects.
+        if attr == "projects":
+            blocks.sort(key=lambda g: not any(b.id in critical for b in g.bullets))
 
 
 def removable(cv, requirements, preferred=()):
@@ -165,6 +168,8 @@ def inspect_text(text, cv, requirements):
         if r["kind"] == "contract":
             continue
         found = sorted(set(r["evidence_ids"]) & visible)
+        if r.get("evidence_relation")=="education" and r["status"] in ("met","equivalent"):
+            found = ["education"] if compact(cv.education) and compact(cv.education) in body else []
         critical = r["kind"] == "mandatory"
         if critical and not found:
             errors.append("El CV no cubre todos los requisitos críticos.")

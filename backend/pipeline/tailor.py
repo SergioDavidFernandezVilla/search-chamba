@@ -26,10 +26,16 @@ class Plan(Strict):
 
 
 async def tailor(client, job, profile, questions, requirements=()):
+    req_lines = [
+        f"[{r.get('kind', 'other')}] {r.get('name', '')}: {', '.join(r.get('evidence_ids') or ())}"
+        for r in requirements
+        if isinstance(r, dict) and r.get("kind") != "contract" and r.get("name")
+    ][:25]
+    req_hint = (" Prioritize covering these evaluated requirements and their verified bullet IDs: " + "; ".join(req_lines) + ".") if req_lines else ""
     plan = await ask(client, Plan, focus_instruction(job.get("track")) +
-        "Respect do_not_claim. Use cloud skills only in skills or short drafts. Select ordered experience and project IDs, their ordered verified bullet IDs "
+        "Respect do_not_claim. Use cloud skills only in skills or short drafts. Select experience IDs in reverse-chronological order, ordered project IDs, their ordered verified bullet IDs "
         "(at least one per selected block), and exact skill item strings. No duplicates. "
-        "Rank by relevance, clear English, verified impact and concrete contributions. "
+        "Rank projects and bullets by relevance, clear English, verified impact and concrete contributions." + req_hint + " "
         "Draft concise answers to the supplied questions only, using verified facts only. "
         "Use TODO_COMPLETAR for missing facts. Never speculate.", job, profile, questions)
     if sorted(a.question for a in plan.answers) != sorted(questions):
