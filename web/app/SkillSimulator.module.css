@@ -1,0 +1,151 @@
+.root {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.root section {
+  display: grid;
+  gap: 10px;
+}
+.root select,
+.root input {
+  max-width: 100%;
+}
+.root h2 {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+.root button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  white-space: normal;
+  text-align: left;
+  color: var(--hot);
+  background: var(--active);
+}
+.root button:hover,
+.root button[aria-pressed='true'] {
+  background: var(--cta);
+  color: var(--on);
+}
+.root button:disabled {
+  opacity: 0.5;
+}
+.root button svg {
+  flex-shrink: 0;
+}
+.line,
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.tags {
+  justify-content: flex-start;
+}
+.stats,
+.cards {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+}
+.stats {
+  padding: 16px;
+  border-radius: 10px;
+  background: var(--soft);
+  color: var(--sub);
+  font-size: 13px;
+}
+.stats div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.stats strong {
+  display: block;
+  font:
+    700 27px 'Manrope Variable',
+    sans-serif;
+  color: var(--ink);
+}
+.stats div:nth-child(2) strong,
+.cards b {
+  color: var(--green);
+}
+.cards article,
+.scroll article {
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.cards article button {
+  margin-top: auto;
+}
+.cards b {
+  font-size: 14px;
+}
+.root section > button {
+  justify-self: start;
+}
+.scroll {
+  overflow: auto;
+  max-height: 440px;
+  min-width: 0;
+}
+.root table {
+  width: 100%;
+  text-align: right;
+  white-space: nowrap;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  border-collapse: collapse;
+}
+.root th,
+.root td {
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.root th {
+  position: sticky;
+  top: 0;
+  background: var(--soft);
+  font-size: 12px;
+  text-align: inherit;
+}
+.root th:nth-child(-n + 2),
+.root td:nth-child(-n + 2) {
+  text-align: left;
+}
+.root section,
+.root details {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+.root li {
+  margin: 6px 0;
+  list-style: disc inside;
+}
+.root :global(.skill-filters) {
+  margin: 6px 0;
+}
+:global(.skills-view) .root :global(.skill-filters) input[type='search'] {
+  width: 245px;
+}
+@media (max-width: 640px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stats strong {
+    font-size: 21px;
+  }
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
