@@ -1,13 +1,12 @@
 """Conservative local matching. No message text is persisted or sent to an LLM."""
 
-from hashlib import sha256
 import html
 import re
 import unicodedata
 from datetime import UTC, datetime
+from hashlib import sha256
 
 from backend import gmail
-
 
 RULES = [
     (

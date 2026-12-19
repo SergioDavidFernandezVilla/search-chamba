@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 
 
 class Decision(BaseModel):
-    status: Literal["submitted","skipped"]
+    status: Literal["submitted", "skipped"]
     notes: str = Field(max_length=5000)
 
 
@@ -14,7 +14,7 @@ class Recovery(BaseModel):
 
 
 class Check(BaseModel):
-    action: Literal["check","closed","expired"]="check"
+    action: Literal["check", "closed", "expired"] = "check"
 
 
 class Approval(BaseModel):

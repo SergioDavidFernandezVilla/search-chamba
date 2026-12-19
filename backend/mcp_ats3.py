@@ -1,20 +1,21 @@
 """Re-evaluate only saved local ATS evidence. Never submit, reopen or override a location decision."""
 
-from typing import Annotated, Any
-from hashlib import sha256
-from datetime import datetime, UTC
 import json
+from datetime import UTC, datetime
+from hashlib import sha256
+from typing import Annotated, Any
 
 from pydantic import Field
+
 from backend import maintenance, mcp_writes
 from backend.dynamic import fingerprint, legacy_fingerprint
-from backend.profile import load_profile
-from backend.mcp_tools import JobId, reader, safe
-from backend.mcp_evaluations import Token, Engine, exclusion, token
 from backend.mcp_ats import writer
-from backend.pipeline.ats_inventory import recover, fact_index, features
+from backend.mcp_evaluations import Engine, Token, exclusion, token
+from backend.mcp_tools import JobId, reader, safe
 from backend.pipeline.ats3 import VERSION
+from backend.pipeline.ats_inventory import fact_index, features, recover
 from backend.pipeline.privacy import redact, sensitive_names
+from backend.profile import load_profile
 
 Batch = Annotated[list[JobId], Field(min_length=1, max_length=500)]
 
@@ -92,8 +93,7 @@ def get_blind_competencies(job_ids: Annotated[list[JobId], Field(min_length=1, m
         if len(places) > 240:
             places = "; ".join([part for part in places.split(";") if "mexico" in part.casefold()][:2] + [places[:140], "…"])
         excerpt = " | ".join(required)
-        jobs.append(dict(id=j["id"], title=j["title"][:140], location=places,
-                         criteria=excerpt[:3500], truncated=len(excerpt) > 3500))
+        jobs.append(dict(id=j["id"], title=j["title"][:140], location=places, criteria=excerpt[:3500], truncated=len(excerpt) > 3500))
     return redact(dict(jobs=jobs, profile_revision=fingerprint(p)), sensitive_names(p))
 
 

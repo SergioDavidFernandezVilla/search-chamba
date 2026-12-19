@@ -1,14 +1,14 @@
 """Local job-specific project selection. A stack match is not evidence of authorship."""
 
-from contextlib import closing
-from datetime import UTC, datetime
-from hashlib import sha256
 import json
 import re
 import sqlite3
+from contextlib import closing
+from datetime import UTC, datetime
+from hashlib import sha256
 
+from backend.pipeline.positioning import FOCUS, contains
 from backend.pipeline.privacy import assistant_context, outbound
-from backend.pipeline.positioning import contains, FOCUS
 
 
 def fingerprint(profile):

@@ -1,16 +1,17 @@
 """Windows-only ATS collaboration. No application submission or network model calls."""
 
-from contextlib import closing, contextmanager
-from hashlib import sha256
 import json
 import sqlite3
-from typing import Any, Annotated, Literal
+from contextlib import closing, contextmanager
+from hashlib import sha256
+from typing import Annotated, Any, Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, Field, ConfigDict
-from backend import ats_diagnostics, profile_editor, mcp_writes
+from pydantic import BaseModel, ConfigDict, Field
+
+from backend import ats_diagnostics, mcp_writes, profile_editor
 from backend.mcp_evaluations import Engine, Token
-from backend.mcp_tools import reader, settings, safe, JobId
+from backend.mcp_tools import JobId, reader, safe, settings
 from backend.pipeline.privacy import redact, sensitive_names
 from backend.profile import load_profile
 
@@ -102,9 +103,7 @@ def submit_cv_review(job_id: JobId, version: JobId, engine: Engine, token: Token
             *(f"{pos.get('role', '')} {pos.get('dates', '')}" for pos in packet.get("positions") or []),
             *(packet.get("achievements") or []),
         ]
-        if f["quote"] not in packet["job"]["description"] or (
-            f["evidence"] and not any(f["evidence"] in text for text in cv_texts)
-        ):
+        if f["quote"] not in packet["job"]["description"] or (f["evidence"] and not any(f["evidence"] in text for text in cv_texts)):
             raise LookupError("Cita no localizada en la oferta o en los logros del CV.")
     if not all(v.isprintable() for v in data.values()):
         raise LookupError("Usa texto en una sola línea por apartado.")
@@ -199,10 +198,12 @@ def get_cv_audit_packet(job_id: JobId, version: JobId) -> dict[str, Any]:
         ).fetchone()
     if not row or row["version_id"] != version or revision(row, profile) != row["revision"]:
         raise LookupError("Solo se permite la versión vigente del perfil y la vacante.")
-    criteria = [dict(name=r["name"], quote=r["quote"], kind=r["kind"]) for r in json.loads(row["llm_rationale_json"])["requirements"]
-                if r["kind"] != "contract"]
-    return dict(job_id=job_id, version=version, data=json.loads(row["packet"]),
-                criteria=redact(criteria, sensitive_names(profile)))
+    criteria = [
+        dict(name=r["name"], quote=r["quote"], kind=r["kind"])
+        for r in json.loads(row["llm_rationale_json"])["requirements"]
+        if r["kind"] != "contract"
+    ]
+    return dict(job_id=job_id, version=version, data=json.loads(row["packet"]), criteria=redact(criteria, sensitive_names(profile)))
 
 
 READS = (pending_cv_reviews, get_blind_cv, get_cv_audit_packet, ats_outcomes)

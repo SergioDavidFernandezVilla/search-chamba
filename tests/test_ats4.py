@@ -1,9 +1,10 @@
 import unittest
 from types import SimpleNamespace as NS
-from backend.mcp_cv import Draft, validate_wording
-from backend.pipeline.ats_keywords import scan
-from backend.pipeline.ats4 import inventory, novel, optimize_lines, rank
+
 from backend.ats_diagnostics import destination
+from backend.mcp_cv import Draft, validate_wording
+from backend.pipeline.ats4 import inventory, novel, optimize_lines, rank
+from backend.pipeline.ats_keywords import scan
 
 
 class ATS4(unittest.TestCase):

@@ -1,5 +1,6 @@
-from types import SimpleNamespace
 import unittest
+from types import SimpleNamespace
+
 from backend.pipeline.assistant_cv import coverage
 from backend.pipeline.ats_keywords import scan
 from backend.pipeline.capabilities import capability

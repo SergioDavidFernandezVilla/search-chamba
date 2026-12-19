@@ -1,18 +1,18 @@
 """Protocol, privacy and provider tests. No outbound HTTP and no live credentials."""
 
+import asyncio
 import json
 import os
-from pathlib import Path
-import sqlite3
-import asyncio
-import socket
-import uvicorn
 import secrets
-from tempfile import TemporaryDirectory
+import socket
+import sqlite3
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import httpx
+import uvicorn
 
 try:
     from mcp import ClientSession
@@ -20,7 +20,7 @@ try:
 except ModuleNotFoundError as exc:
     raise unittest.SkipTest("Instala requirements-mcp.txt para ejecutar MCP") from exc
 
-from backend import history, migrations, mcp_tools
+from backend import history, mcp_tools, migrations
 from backend.mcp_server import build_server, http_app
 from scripts import mcp_client
 

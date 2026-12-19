@@ -1,10 +1,11 @@
-from pathlib import Path
 import re
 import unicodedata
+from pathlib import Path
+
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from jinja2 import Environment, StrictUndefined
 from markupsafe import Markup
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from backend.settings import ROOT, settings
 
@@ -23,6 +24,7 @@ class Preferences(Model):
     @classmethod
     def validate_country(cls, value):
         from backend.preferences import country_code
+
         return country_code(value)
 
 
@@ -38,7 +40,7 @@ class Tagged(Model):
 
 
 class Bullet(Tagged):
-    source_sha: str | None = Field(default=None,pattern=r"^[a-f0-9]{40,64}$")
+    source_sha: str | None = Field(default=None, pattern=r"^[a-f0-9]{40,64}$")
     verified: bool
     text: str
     es: str | None = None
@@ -95,16 +97,15 @@ class Profile(Model):
 
 def escape(value):
     special = {c: "\\" + c for c in "%&_#{}$"}
-    special.update({"\\": r"\textbackslash{}", "~": r"\textasciitilde{}",
-                    "^": r"\textasciicircum{}"})
+    special.update({"\\": r"\textbackslash{}", "~": r"\textasciitilde{}", "^": r"\textasciicircum{}"})
     return value.translate(str.maketrans(special))
 
 
 def load_profile():
     from backend.dynamic import inventory, usable
-    profile = Profile.model_validate(yaml.safe_load(
-        settings.master_profile_path.read_text(encoding="utf8")))
-    return usable(profile,inventory(settings))
+
+    profile = Profile.model_validate(yaml.safe_load(settings.master_profile_path.read_text(encoding="utf8")))
+    return usable(profile, inventory(settings))
 
 
 def resume_filename(profile, role="", ext="pdf", fallback="CV"):
@@ -144,6 +145,7 @@ def render(profile):
     env.filters["href"] = tex_href
     template = env.from_string(Path(__file__).with_suffix(".tex.j2").read_text(encoding="utf8"))
     from backend.pipeline.cv_quality import excluded_link
+
     links = [profile.links[key] for key in ("github", "linkedin", "portfolio") if not excluded_link(profile.links[key])]
     return template.render(p=profile, links=links)
 

@@ -1,9 +1,9 @@
 """Corroborate profile fields separately from keyword matches in achievement text."""
 
-from datetime import date
 import re
+from datetime import date
 
-from .semantics import normalize, NEGATION
+from .semantics import NEGATION, normalize
 
 MONTHS = {
     m: i
@@ -55,9 +55,10 @@ def degree(quote, education):
     )
     ok = bool(re.search(DEGREE, text) and (direct or (related and re.search(CS + "|" + IT, text))))
     strict = re.sub(r"bachelor(?:'s)?(?: degree)? or master(?:'s)?", "bachelor", quote)
-    if re.search(r"gpa|promedio|accredited|years|anos|master|m\.s\.|ph\.?d|doctoral|graduate degree|and experience", strict.replace("undergraduate or graduate degree", "bachelor").replace("undergraduate degree", "bachelor")) or re.search(
-        r"in progress|expected|incomplete|en curso|inconclus|sin terminar|cursando|no degree|unfinished", text
-    ):
+    if re.search(
+        r"gpa|promedio|accredited|years|anos|master|m\.s\.|ph\.?d|doctoral|graduate degree|and experience",
+        strict.replace("undergraduate or graduate degree", "bachelor").replace("undergraduate degree", "bachelor"),
+    ) or re.search(r"in progress|expected|incomplete|en curso|inconclus|sin terminar|cursando|no degree|unfinished", text):
         ok = False
     return (
         "equivalent" if ok and not direct else "met" if ok else "unknown",
@@ -88,16 +89,21 @@ def stack_history(quote, profile, facts, technologies, today):
             quote,
         ):
             return None
-        options = quote[mix.end():]
+        options = quote[mix.end() :]
         from .assessment import GROUP
+
         remaining = re.sub(r"\b(?:and|or|ios|android|development)\b|[,\s.]", "", GROUP.sub(" ", options))
         if remaining:
             return None
         choices = set().union(*technologies(options))
-    elif years or mix or not re.fullmatch(
-        r"(?:strong |solid |experiencia solida como |experience in )?full[ -]?stack"
-        r"(?: software engineering skills| development| developer, fullstack engineer o software engineer| web development)?[. ]*",
-        quote,
+    elif (
+        years
+        or mix
+        or not re.fullmatch(
+            r"(?:strong |solid |experiencia solida como |experience in )?full[ -]?stack"
+            r"(?: software engineering skills| development| developer, fullstack engineer o software engineer| web development)?[. ]*",
+            quote,
+        )
     ):
         return None
     months, ids, proven = set(), [], set()
@@ -129,10 +135,14 @@ def stack_history(quote, profile, facts, technologies, today):
                     used.update(choices & terms)
         if len(months) < 12 * int(years[1]) or len(used) < 2:
             return "unknown", [], f"{len(months)} meses relacionados. Falta acreditar duración o combinación de tecnologías."
-    return "equivalent", list(dict.fromkeys(ids)), (
-        f"{len(months)} meses con evidencia de frontend y backend por empleo, sin duplicar periodos. "
-        + (f"Combinación acreditada: {', '.join(sorted(used))}. " if years else "")
-        + "No acredita esa antigüedad en cada herramienta."
+    return (
+        "equivalent",
+        list(dict.fromkeys(ids)),
+        (
+            f"{len(months)} meses con evidencia de frontend y backend por empleo, sin duplicar periodos. "
+            + (f"Combinación acreditada: {', '.join(sorted(used))}. " if years else "")
+            + "No acredita esa antigüedad en cada herramienta."
+        ),
     )
 
 
@@ -233,8 +243,10 @@ def enrich(entry, profile, facts, technologies, today=None):
         result = interpersonal(quote, facts)
     if result is None and entry["status"] == "unknown":
         from .transfer import corroborate
+
         source = "competency"
         from .capabilities import capability
+
         result = corroborate(entry, quote, facts) or capability(quote, facts, profile.education)
     if result:
         status, ids, reason = result

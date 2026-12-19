@@ -1,8 +1,9 @@
 """Unified ATS taxonomy loader. Cached in memory, zero network or profile data."""
 
+import re
 from functools import lru_cache
 from pathlib import Path
-import re
+
 import yaml
 
 DATA_PATH = Path(__file__).with_name("taxonomy.yaml")
@@ -45,32 +46,34 @@ def novel_phrases():
     return tuple(load()["novel_phrases"])
 
 
-PROTECTED_PLURALS = frozenset({
-    "kubernetes",
-    "devops",
-    "devsecops",
-    "mlops",
-    "jenkins",
-    "github actions",
-    "postgres",
-    "windows",
-    "emacs",
-    "keras",
-    "pandas",
-    "redis",
-    "cypress",
-    "prometheus",
-    "serverless",
-    "express",
-    "wordpress",
-    "websockets",
-    "microservices",
-    "analytics",
-    "graphics",
-    "physics",
-    "mathematics",
-    "statistics",
-})
+PROTECTED_PLURALS = frozenset(
+    {
+        "kubernetes",
+        "devops",
+        "devsecops",
+        "mlops",
+        "jenkins",
+        "github actions",
+        "postgres",
+        "windows",
+        "emacs",
+        "keras",
+        "pandas",
+        "redis",
+        "cypress",
+        "prometheus",
+        "serverless",
+        "express",
+        "wordpress",
+        "websockets",
+        "microservices",
+        "analytics",
+        "graphics",
+        "physics",
+        "mathematics",
+        "statistics",
+    }
+)
 
 
 def canonical_term(term):

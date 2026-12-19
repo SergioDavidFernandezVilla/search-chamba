@@ -2,13 +2,14 @@
 
 import json
 import re
-from pydantic import BaseModel, Field, ConfigDict
-from urllib.parse import urlsplit
 from collections import defaultdict
 from statistics import median
+from urllib.parse import urlsplit
 
-from backend.learning import MATURITY, MIN_GROUP
+from pydantic import BaseModel, ConfigDict, Field
+
 from backend.conversions import interval, milestones
+from backend.learning import MATURITY, MIN_GROUP
 from backend.pipeline.semantics import normalize
 
 PROVIDERS = {

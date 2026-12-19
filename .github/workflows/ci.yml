@@ -55,10 +55,10 @@ jobs:
           python -m pip install -r requirements-mcp.txt ruff coverage
           python -m playwright install --with-deps chromium --no-shell
 
-      - name: Lint Python with Ruff
+      - name: Lint and format-check Python with Ruff
         run: |
-          ruff check backend tests portfolio scripts/mcp_client.py
-          ruff format --check backend/mcp_server.py backend/mcp_tools.py scripts/mcp_client.py tests/test_mcp.py backend/queue_rank.py backend/job_queries.py backend/preferences.py backend/history.py scripts/benchmark_queue.py tests/test_phase2.py tests/test_phase3.py backend/intelligence.py backend/pipeline/semantics.py
+          ruff check backend tests portfolio scripts
+          ruff format --check backend tests portfolio scripts
 
       - name: Run Python test suite (clean profile)
         env:

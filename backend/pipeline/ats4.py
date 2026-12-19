@@ -2,15 +2,14 @@
 
 import re
 from collections import Counter
-from . import taxonomy
-from .ats3 import positive
-from .ats_inventory import fact_index, WORD, NOISE
-from .ats_keywords import scan, contextual, normalized, clauses, segment_blocks, canonical, GROUP, PHRASE, ALIASES, versionless
+
+from . import ats6, taxonomy
 from .assessment import technologies
+from .ats3 import positive
+from .ats_inventory import NOISE, WORD, fact_index
+from .ats_keywords import ALIASES, GROUP, PHRASE, canonical, clauses, contextual, normalized, scan, segment_blocks, versionless
 from .ghost_filter import clean
 from .transfer import PAIRS
-
-from . import ats6
 
 VERSION = "6.0"
 DISPLAY = taxonomy.display_names()
@@ -19,24 +18,83 @@ AMBIGUOUS_SHORT = frozenset({"go", "js", "ts", "ai", "ml", "dl", "qa", "node", "
 SPELLINGS = {
     variant: DISPLAY.get(target, target)
     for variant, target in ALIASES.items()
-    if variant not in AMBIGUOUS_SHORT and (len(variant) >= 4 or variant in ("k8s", "mcp", "rag", "llm", "iac", "tdd", "bdd", "e2e", "oop", "nlp", "orm") or "." in variant or "/" in variant)
+    if variant not in AMBIGUOUS_SHORT
+    and (
+        len(variant) >= 4
+        or variant in ("k8s", "mcp", "rag", "llm", "iac", "tdd", "bdd", "e2e", "oop", "nlp", "orm")
+        or "." in variant
+        or "/" in variant
+    )
 }
 SPELLING_RX = re.compile(
     r"(?<!\w)(?:" + "|".join(map(re.escape, sorted(SPELLINGS, key=len, reverse=True))) + r")(?!\w)",
     re.I,
 )
-NOVEL_PHRASES = [
-    (phrase, re.compile(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", re.I))
-    for phrase in taxonomy.novel_phrases()
-]
-COMPOUND_RX = re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, sorted(taxonomy.compound_slashes(), key=len, reverse=True))) + r")(?!\w)", re.I)
-TITLE_STOP = frozenset({
-    "senior", "sr", "junior", "jr", "mid", "middle", "staff", "principal", "lead", "manager",
-    "director", "head", "chief", "intern", "internship", "trainee", "entry", "level", "associate",
-    "i", "ii", "iii", "iv", "v", "remote", "remoto", "hybrid", "hibrido", "onsite", "mexico",
-    "latam", "usa", "us", "uk", "eu", "global", "americas", "worldwide", "en", "de", "del", "la",
-    "el", "the", "and", "or", "for", "of", "with", "in", "at", "to", "a", "an", "m", "f", "x",
-})
+NOVEL_PHRASES = [(phrase, re.compile(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", re.I)) for phrase in taxonomy.novel_phrases()]
+COMPOUND_RX = re.compile(
+    r"(?<!\w)(?:" + "|".join(map(re.escape, sorted(taxonomy.compound_slashes(), key=len, reverse=True))) + r")(?!\w)", re.I
+)
+TITLE_STOP = frozenset(
+    {
+        "senior",
+        "sr",
+        "junior",
+        "jr",
+        "mid",
+        "middle",
+        "staff",
+        "principal",
+        "lead",
+        "manager",
+        "director",
+        "head",
+        "chief",
+        "intern",
+        "internship",
+        "trainee",
+        "entry",
+        "level",
+        "associate",
+        "i",
+        "ii",
+        "iii",
+        "iv",
+        "v",
+        "remote",
+        "remoto",
+        "hybrid",
+        "hibrido",
+        "onsite",
+        "mexico",
+        "latam",
+        "usa",
+        "us",
+        "uk",
+        "eu",
+        "global",
+        "americas",
+        "worldwide",
+        "en",
+        "de",
+        "del",
+        "la",
+        "el",
+        "the",
+        "and",
+        "or",
+        "for",
+        "of",
+        "with",
+        "in",
+        "at",
+        "to",
+        "a",
+        "an",
+        "m",
+        "f",
+        "x",
+    }
+)
 
 
 def canonical_claim(value):
@@ -85,13 +143,7 @@ def novel(job, requirements):
             for m in WORD.finditer(masked):
                 word = m.group()
                 low = word.casefold()
-                if (
-                    low in NOISE
-                    or low in cited
-                    or canonical(low) in cited_canon
-                    or GROUP.fullmatch(word)
-                    or PHRASE.fullmatch(word)
-                ):
+                if low in NOISE or low in cited or canonical(low) in cited_canon or GROUP.fullmatch(word) or PHRASE.fullmatch(word):
                     continue
                 candidates[low] = word
             low_clause = normalized(clause)
@@ -103,11 +155,7 @@ def novel(job, requirements):
 
 def title_match(job, draft):
     raw_title = normalized(clean(job.get("title") or ""))
-    tokens = [
-        canonical(t)
-        for t in re.findall(r"[a-z0-9+#.-]{2,}", raw_title)
-        if t not in TITLE_STOP and not t.isdigit()
-    ]
+    tokens = [canonical(t) for t in re.findall(r"[a-z0-9+#.-]{2,}", raw_title) if t not in TITLE_STOP and not t.isdigit()]
     tokens = list(dict.fromkeys(tokens))
     if not tokens:
         return dict(percent=None, matched=[], missing=[])
@@ -160,8 +208,8 @@ def analyze(report, draft, visible, facts, job, requirements, *, fill_ratio=None
         terms = row["term"].split(" / ")
         row["locations"] = [name for name, text in fields.items() if any(literal(text, t) for t in terms)]
         row["backed"] = any(
-            literal(supported, t) or ALIASES.get(t, t) in source_terms
-            or (t == "test suites" and literal(supported, "test suite")) for t in terms
+            literal(supported, t) or ALIASES.get(t, t) in source_terms or (t == "test suites" and literal(supported, "test suite"))
+            for t in terms
         )
     backed = [r for r in core if r["backed"]]
     kw["supported_total"] = len(backed)
@@ -199,9 +247,7 @@ def analyze(report, draft, visible, facts, job, requirements, *, fill_ratio=None
         and not kw["low_confidence"]
         and (kw["supported_found"] * 100 >= 90 * len(backed) and kw["supported_concepts"] * 100 >= 95 * len(backed))
     )
-    ats["keyword_target"] = (
-        not kw["low_confidence"] and kw["percent"] >= 90 and kw["conceptual_percent"] >= 95
-    )
+    ats["keyword_target"] = not kw["low_confidence"] and kw["percent"] >= 90 and kw["conceptual_percent"] >= 95
     kw["unsupported"] = [r["term"] for r in core if not r["backed"]]
     ats["next_step"] = (
         "Reduce el documento Word a una página."
@@ -281,7 +327,7 @@ def optimize_lines(draft, profile, job, requirements):
         src_pos = positive(facts[line.id])
         if draft.language == "en" and {"test suite", "test suites"}.intersection(targets):
             count = TEST_COUNT.search(text)
-            if count and count[1] in TEST_COUNT.findall(src_pos) and re.search(r"\b(?:with|using) $", text[:count.start()]):
+            if count and count[1] in TEST_COUNT.findall(src_pos) and re.search(r"\b(?:with|using) $", text[: count.start()]):
                 text = test_suite_phrase(text)
         for term in targets:
             if term not in names:
@@ -290,16 +336,24 @@ def optimize_lines(draft, profile, job, requirements):
             if not any(literal(src_pos, k) for k in names if ALIASES.get(k, k) == term_canon):
                 continue
             for alias, label in names.items():
-                if term != alias and ALIASES.get(alias, alias) == term_canon and (literal(src_pos, alias) or literal(positive(text), alias)):
+                if (
+                    term != alias
+                    and ALIASES.get(alias, alias) == term_canon
+                    and (literal(src_pos, alias) or literal(positive(text), alias))
+                ):
                     flags = 0 if alias in AMBIGUOUS_SHORT else re.I
                     text = re.sub(r"(?<!\w)" + re.escape(label) + r"(?!\w)", names[term], text, flags=flags)
         # Move independently phrased results forward, never detach a condition or pronoun.
         parts = re.split(r"(?<=[.!?])\s+", text)
         if len(parts) > 1 and all(SENTENCE_LEAD.match(p) for p in parts):
-            parts.sort(key=lambda s: (
-                bool(focus and re.search(focus, positive(s))), sum(literal(s, t) for t in targets),
-                bool(MEASURE.search(s)),
-            ), reverse=True)
+            parts.sort(
+                key=lambda s: (
+                    bool(focus and re.search(focus, positive(s))),
+                    sum(literal(s, t) for t in targets),
+                    bool(MEASURE.search(s)),
+                ),
+                reverse=True,
+            )
             text = " ".join(parts)
         lines.append(line.model_copy(update={"wording": text}) if text != (line.wording or facts[line.id]) else line)
     related = inventory(profile, job)
@@ -330,8 +384,9 @@ def optimize_lines(draft, profile, job, requirements):
         value = getattr(draft, field)
         for term in targets:
             if term in ("full stack", "front end", "back end"):
-                value = re.sub(r"\b" + term.replace(" ", "[-]?") + r"\b",
-                               lambda m: term.title() if m[0][0].isupper() else term, value, flags=re.I)
+                value = re.sub(
+                    r"\b" + term.replace(" ", "[-]?") + r"\b", lambda m: term.title() if m[0][0].isupper() else term, value, flags=re.I
+                )
         if len(value) <= (95 if field == "headline" else 480):
             changes[field] = value
     return type(draft).model_validate({**draft.model_dump(), **changes})

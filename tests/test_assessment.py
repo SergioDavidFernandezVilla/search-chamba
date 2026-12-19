@@ -7,13 +7,10 @@ from backend.pipeline.assessment import Requirement, audit, priority
 class AdvancedScoring(unittest.TestCase):
     now = datetime(2026, 1, 12, tzinfo=UTC)
 
-    def evaluate(self, kind="mandatory", status="met", quote="Go or Python",
-                 ids=("B1",), geo="confirmed", points=100, hours=5, gaps=None):
-        req = Requirement(name="Backend", kind=kind, status=status, quote=quote,
-                          evidence_ids=list(ids), explanation="Ejemplo")
-        rows = audit([req], ["Requires Go or Python"], {"B1":"Developed APIs using Python"})
-        job = dict(remote_eligible=geo, match_score=points,
-                   published_at=(self.now-timedelta(hours=hours)).isoformat())
+    def evaluate(self, kind="mandatory", status="met", quote="Go or Python", ids=("B1",), geo="confirmed", points=100, hours=5, gaps=None):
+        req = Requirement(name="Backend", kind=kind, status=status, quote=quote, evidence_ids=list(ids), explanation="Ejemplo")
+        rows = audit([req], ["Requires Go or Python"], {"B1": "Developed APIs using Python"})
+        job = dict(remote_eligible=geo, match_score=points, published_at=(self.now - timedelta(hours=hours)).isoformat())
         return priority(job, dict(requirements=rows, missing_critical_requirements=gaps), 75, self.now)
 
     def test_critical_beats_perfect_score(self):
@@ -24,8 +21,7 @@ class AdvancedScoring(unittest.TestCase):
         self.assertEqual(self.evaluate(gaps=["Otra restricción"])["decision"], "blocked")
 
     def test_unknown_cannot_pass(self):
-        for overrides in [dict(ids=("invented",)),dict(quote="Invented"),
-                          dict(status="unknown"),dict(geo="uncertain")]:
+        for overrides in [dict(ids=("invented",)), dict(quote="Invented"), dict(status="unknown"), dict(geo="uncertain")]:
             self.assertEqual(self.evaluate(**overrides)["decision"], "review")
         self.assertEqual(priority(dict(match_score=98, remote_eligible="likely"), {}, 75)["decision"], "review")
 

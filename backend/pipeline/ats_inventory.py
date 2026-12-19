@@ -1,15 +1,16 @@
 """Versioned extraction and evidence retrieval for existing assessments."""
 
-import re
 import json
+import re
 from hashlib import sha256
+
 from . import taxonomy
-from .assessment import Requirement, technologies, audit, assessment, GROUP
+from .assessment import GROUP, Requirement, assessment, audit, technologies
+from .ats3 import DOMAIN_RX, VERSION, positive, signals
 from .ats_keywords import scan
-from .transfer import analogies
-from .ats3 import VERSION, positive, signals, DOMAIN_RX
-from .semantics import concepts, words, normalize
 from .ghost_filter import clean
+from .semantics import concepts, normalize, words
+from .transfer import analogies
 
 SKIP = re.compile(r"(?i)\b(?:no .{0,70} experience (?:needed|required)|not required|no se requiere|no es necesario)\b")
 CUE = re.compile(
@@ -105,12 +106,19 @@ def recover(job, analysis, profile, index=None):
         if quote and item["kind"] != "contract" and item["status"] != "missing":
             candidates = related(item, index)
             proposals[i] = candidates
-            if item["status"] == "unknown" and re.fullmatch(
-                r"(?:experience with |experiencia con )?(?:bases de datos |databases? )?nosql(?: databases?)?(?: \(e\.g\.,? mongodb\))?\.?",
-                normalize(quote),
-            ) and normalize(item["name"]) == "nosql":
-                item.update(status="met", evidence_ids=[k for k, f in index.items() if f[0] & {"mongodb", "dynamodb"}],
-                            explanation="Uso de una base de datos NoSQL acreditado en logros verificados.")
+            if (
+                item["status"] == "unknown"
+                and re.fullmatch(
+                    r"(?:experience with |experiencia con )?(?:bases de datos |databases? )?nosql(?: databases?)?(?: \(e\.g\.,? mongodb\))?\.?",
+                    normalize(quote),
+                )
+                and normalize(item["name"]) == "nosql"
+            ):
+                item.update(
+                    status="met",
+                    evidence_ids=[k for k, f in index.items() if f[0] & {"mongodb", "dynamodb"}],
+                    explanation="Uso de una base de datos NoSQL acreditado en logros verificados.",
+                )
             elif item["status"] == "unknown" and not old.get("evidence_relation"):
                 # Never turn soft criteria, dates or scope into a match by keyword retrieval alone.
                 label = normalize(item["name"])
@@ -133,7 +141,7 @@ def recover(job, analysis, profile, index=None):
                     and not SKIP.search(quote)
                 ):
                     item.update(status="met", evidence_ids=candidates, explanation="Coincidencia técnica recuperada de logros verificados.")
-            elif item["status"] in ("met","equivalent") and not item["evidence_ids"] and not old.get("evidence_relation"):
+            elif item["status"] in ("met", "equivalent") and not item["evidence_ids"] and not old.get("evidence_relation"):
                 item["evidence_ids"] = candidates
         requests.append(Requirement.model_validate(item))
     checked = audit(requests, sources, facts, profile)

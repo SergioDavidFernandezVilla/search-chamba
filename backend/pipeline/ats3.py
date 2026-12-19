@@ -2,6 +2,7 @@
 
 import re
 from functools import lru_cache
+
 from .semantics import normalize
 
 VERSION = "3.0"
@@ -124,9 +125,7 @@ def compatible(label, proof):
         cloud = r"\b(?:azure|aws|gcp|cloud infrastructure)\b"
         tool = r"\b(?:terraform|iac)\b"
         linked = any(re.search(a + r"[^.;]{0,75}" + b, proof) for a, b in ((cloud, tool), (tool, cloud)))
-        if not linked or re.search(
-            r"\b(?:emulat\w+|localstack|simulat\w+)\b", proof
-        ):
+        if not linked or re.search(r"\b(?:emulat\w+|localstack|simulat\w+)\b", proof):
             return False
     if "production" in required and re.search(r"\b(?:sandbox|tutorial|mock|simulat\w*|emulat\w*|proof of concept)\b", proof):
         return False
@@ -170,8 +169,7 @@ def verify_sentence(value, facts, technologies, *, summary=False, extra_terms=()
             if len(tokens) > 1 and not any(tokens <= tech for _, tech in sources):
                 # Multi-stack claims can join achievements from the same role only.
                 if not any(
-                    set().union(*(tech for (key, _), (_, tech) in zip(facts.items(), sources) if key.rsplit("_b", 1)[0] == group))
-                    >= tokens
+                    set().union(*(tech for (key, _), (_, tech) in zip(facts.items(), sources) if key.rsplit("_b", 1)[0] == group)) >= tokens
                     for group in {k.rsplit("_b", 1)[0] for k in facts if "_b" in k}
                 ):
                     raise LookupError("La frase combina tecnologías de trabajos distintos. Separa las afirmaciones.")

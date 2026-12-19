@@ -1,4 +1,5 @@
 """Load fresh API modules inside the caller's patch.dict(sys.modules, stubs)."""
+
 import sys
 from importlib import import_module
 

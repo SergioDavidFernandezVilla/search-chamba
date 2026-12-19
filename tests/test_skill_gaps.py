@@ -2,6 +2,7 @@ import json
 import sqlite3
 import unittest
 from types import SimpleNamespace as NS
+
 from backend import skill_gaps as gaps
 
 

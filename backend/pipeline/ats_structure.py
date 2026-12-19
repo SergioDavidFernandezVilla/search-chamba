@@ -1,6 +1,7 @@
 """Reconstruct fields from document lines before comparing them with profile data."""
 
 import re
+
 from .cv_quality import compact
 
 NAMES = {

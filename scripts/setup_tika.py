@@ -1,7 +1,8 @@
 """Install the optional local Tika binary in the active project venv with SHA-256 verification."""
+
+import sys
 from hashlib import sha256
 from pathlib import Path
-import sys
 from urllib.request import urlopen
 
 URL = "https://repo.maven.apache.org/maven2/org/apache/tika/tika-app/3.4.0/tika-app-3.4.0.jar"

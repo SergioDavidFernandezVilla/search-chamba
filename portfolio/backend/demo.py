@@ -1,4 +1,5 @@
 """Single-user local demo. One ephemeral database per process."""
+
 import json
 from pathlib import Path
 from threading import Lock
@@ -25,7 +26,7 @@ def jobs():
     for row in rows:
         job = dict(row)
         analysis = json.loads(job.pop("llm_rationale_json"))
-        job["analysis"] = {**analysis, **priority(job,analysis,75)}
+        job["analysis"] = {**analysis, **priority(job, analysis, 75)}
         result.append(job)
     return result
 
@@ -37,27 +38,27 @@ def applications():
 
 
 @app.get("/api/applications/{key}/interview")
-def interview(key:int):
+def interview(key: int):
     with mutex:
-        return tracking.interview_context(db,key)
+        return tracking.interview_context(db, key)
 
 
 @app.get("/api/learning")
-def outcomes(days:int=180):
-    if days not in (0,90,180,365):
-        raise HTTPException(422,"Invalid window")
+def outcomes(days: int = 180):
+    if days not in (0, 90, 180, 365):
+        raise HTTPException(422, "Invalid window")
     with mutex:
-        return learning.report(db,days)
+        return learning.report(db, days)
 
 
 @app.post("/api/applications/{key}/events")
-def record(key:int, body:tracking.Progress, request:Request):
-    if request.headers.get("x-demo")!="1":
-        raise HTTPException(403,"Demo header required")
+def record(key: int, body: tracking.Progress, request: Request):
+    if request.headers.get("x-demo") != "1":
+        raise HTTPException(403, "Demo header required")
     with mutex, db:
-        return tracking.record(db,key,body)
+        return tracking.record(db, key, body)
 
 
-assets = Path(__file__).parents[1]/"web"/"out"
+assets = Path(__file__).parents[1] / "web" / "out"
 if assets.is_dir():
-    app.mount("/",StaticFiles(directory=assets,html=True),name="dashboard")
+    app.mount("/", StaticFiles(directory=assets, html=True), name="dashboard")

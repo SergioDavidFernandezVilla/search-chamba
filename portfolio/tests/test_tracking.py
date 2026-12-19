@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from fastapi import HTTPException
+
 from backend.tracking import Progress, applications, decide_job, record
 
 
@@ -25,7 +26,7 @@ class TrackingTests(unittest.TestCase):
     def test_legacy(self):
         with self.db as db:
             decide_job(db, 1, "submitted", "Nota")
-        row, = applications(self.db)
+        (row,) = applications(self.db)
         self.assertEqual(row["submitted_at"], "2026-01-01T00:00:00+00:00")
         self.assertEqual(row["events"], [])
         self.assertEqual(row["notes"], "Nota")

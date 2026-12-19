@@ -1,10 +1,10 @@
 """Local mailbox metadata. Never persist message text, recipient lists or sender addresses."""
 
+import json
+import re
 from collections import defaultdict
 from email.utils import parseaddr
 from hashlib import sha256
-import json
-import re
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field

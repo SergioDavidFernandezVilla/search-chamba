@@ -1,17 +1,16 @@
 import asyncio
 import tempfile
-from pathlib import Path
-from backend import api_dependencies
-from backend.poll import database
 import unittest
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import httpx
 
-from backend import api_runtime as runtime, ingest
+from backend import api_dependencies, ingest
+from backend import api_runtime as runtime
 from backend.api import app
+from backend.poll import database
 from backend.routers import autofill, system
-
 
 SYNC = "/sync"
 FORM = "/jobs/7/autofill"
@@ -21,10 +20,13 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.enterContext(patch.dict(runtime.state, running=False, browser=None, logs=[], error=None))
         self.enterContext(patch.object(runtime, "tasks", set()))
-        self.client = await self.enterAsyncContext(httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://testserver",
-            headers={"X-Chamba": "1"},
-        ))
+        self.client = await self.enterAsyncContext(
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app),
+                base_url="http://testserver",
+                headers={"X-Chamba": "1"},
+            )
+        )
         self.started = asyncio.Event()
         self.release = asyncio.Event()
         self.failure = None
@@ -141,7 +143,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         for path in (SYNC, FORM):
             with self.subTest(path=path):
                 await self.start(path)
-                task, = runtime.tasks
+                (task,) = runtime.tasks
                 task.cancel()
                 with self.assertRaises(asyncio.CancelledError):
                     await task

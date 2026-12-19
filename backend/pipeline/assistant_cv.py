@@ -1,23 +1,27 @@
 """Local one-page assistant drafts. No API calls, scripts, external fonts or remote content."""
 
+import re
 from html import escape
 from io import BytesIO
-import re
-from urllib.parse import urlsplit, unquote
+from urllib.parse import unquote, urlsplit
 
 from pypdf import PdfReader
-from backend.pipeline.cv_quality import compact, achievements, excluded_link
-from backend.pipeline.assessment import audit, Requirement
+
+from backend.pipeline.assessment import Requirement, audit
+from backend.pipeline.cv_quality import achievements, compact, excluded_link
 from backend.pipeline.ghost_filter import clean
 
 
 def coverage(job, requirements, index, profile=None, cv=None):
     """Only count verified evidence visible in this PDF. Recheck each match, including rewrites."""
-    technical = [Requirement.model_validate({k: r[k] for k in Requirement.model_fields if k in r}) for r in requirements if r["kind"] != "contract"]
+    technical = [
+        Requirement.model_validate({k: r[k] for k in Requirement.model_fields if k in r}) for r in requirements if r["kind"] != "contract"
+    ]
     sources = [clean(job.get(k)) for k in ("title", "location", "description")]
-    full = audit(technical, sources, {key: original for key, (original, _) in index.items()},profile)
-    shown = audit(technical, sources, {key: rendered for key, (_, rendered) in index.items() if rendered},cv)
+    full = audit(technical, sources, {key: original for key, (original, _) in index.items()}, profile)
+    shown = audit(technical, sources, {key: rendered for key, (_, rendered) in index.items() if rendered}, cv)
     from .capabilities import partial_evidence
+
     visible = {k: v for k, (_, v) in index.items() if v}
     transfers = partial_evidence(shown, {k: index[k][0] for k in visible}, visible, cv)
     weights = {"mandatory": 4, "preferred": 2, "learnable": 1}
@@ -40,7 +44,9 @@ def coverage(job, requirements, index, profile=None, cv=None):
                 relation=current.get("evidence_relation"),
                 evidence_ids=current.get("evidence_ids", []) if included else [],
                 equivalent=included and current["status"] == "equivalent",
-                reason=current["explanation"] if current.get("evidence_relation") in ("education","employment","interpersonal","competency") else None,
+                reason=current["explanation"]
+                if current.get("evidence_relation") in ("education", "employment", "interpersonal", "competency")
+                else None,
                 state="included" if included else "omitted" if backed else "unverified",
             )
         )

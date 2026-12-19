@@ -4,7 +4,6 @@ import httpx
 
 from backend.api import app
 
-
 ORIGINS = ("http://localhost:3000", "http://127.0.0.1:3000")
 # Invalid integer IDs let requests reach FastAPI validation without running a handler.
 WRITES = (("POST", "/jobs/invalid/reevaluate"), ("PUT", "/jobs/invalid"))
@@ -12,9 +11,7 @@ WRITES = (("POST", "/jobs/invalid/reevaluate"), ("PUT", "/jobs/invalid"))
 
 class MiddlewareTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.client = await self.enterAsyncContext(httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=app), base_url="http://testserver"
-        ))
+        self.client = await self.enterAsyncContext(httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver"))
 
     async def test_cache_control_on_success_redirect_and_errors(self):
         for path, status in (("/activity", 200), ("/activity/", 307), ("/missing", 404)):
@@ -49,11 +46,14 @@ class MiddlewareTests(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("access-control-allow-credentials", response.headers)
 
     async def preflight(self, origin, method, headers):
-        return await self.client.options("/jobs/1", headers={
-            "Origin": origin,
-            "Access-Control-Request-Method": method,
-            "Access-Control-Request-Headers": headers,
-        })
+        return await self.client.options(
+            "/jobs/1",
+            headers={
+                "Origin": origin,
+                "Access-Control-Request-Method": method,
+                "Access-Control-Request-Headers": headers,
+            },
+        )
 
     async def test_allowed_preflight(self):
         for origin in ORIGINS:

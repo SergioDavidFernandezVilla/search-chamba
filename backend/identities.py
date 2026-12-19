@@ -7,8 +7,8 @@ from typing import Literal
 
 import httpx
 from fastapi import HTTPException
-from yaml import YAMLError
 from pydantic import BaseModel, Field
+from yaml import YAMLError
 
 from backend import gmail, mailbox
 

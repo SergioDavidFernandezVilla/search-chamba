@@ -1,9 +1,10 @@
 """Immutable submission metadata and optional generated PDF, local to SQLite."""
 
-from hashlib import sha256
 import json
+from hashlib import sha256
 
 from fastapi import HTTPException
+
 from backend.pipeline.assessment import priority
 
 VERSION = "14.0"

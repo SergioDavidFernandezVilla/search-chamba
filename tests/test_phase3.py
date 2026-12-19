@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from fastapi import HTTPException
+
 from backend import calibration, evaluation, intelligence, migrations
 from backend.pipeline.assessment import Requirement, assessment, audit
 

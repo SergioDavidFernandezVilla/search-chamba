@@ -1,4 +1,5 @@
 """Offline backups. Restore only into a new directory."""
+
 import argparse
 import hashlib
 import json
@@ -9,8 +10,8 @@ from contextlib import closing
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from backend.settings import settings
 from backend.pipeline.ghost_filter import BLOCKLIST, blocklist_source
+from backend.settings import settings
 
 
 def verify(path):
@@ -24,13 +25,19 @@ def verify(path):
 def create(archive, cfg=settings, blocklist=BLOCKLIST):
     with tempfile.TemporaryDirectory() as folder:
         snapshot = Path(folder).resolve() / "jobs.db"
-        with closing(sqlite3.connect(cfg.database_path.resolve().as_uri() + "?mode=ro", uri=True)) as src, \
-                closing(sqlite3.connect(snapshot)) as dest:
+        with (
+            closing(sqlite3.connect(cfg.database_path.resolve().as_uri() + "?mode=ro", uri=True)) as src,
+            closing(sqlite3.connect(snapshot)) as dest,
+        ):
             src.backup(dest)
             dest.execute("PRAGMA journal_mode=DELETE")
         verify(snapshot)
-        files = {"jobs.db": snapshot, "master_profile.yaml": cfg.master_profile_path,
-                 "companies.yaml": cfg.companies_config_path, "blocklist.yaml": blocklist_source(blocklist)}
+        files = {
+            "jobs.db": snapshot,
+            "master_profile.yaml": cfg.master_profile_path,
+            "companies.yaml": cfg.companies_config_path,
+            "blocklist.yaml": blocklist_source(blocklist),
+        }
         for pdf in cfg.resumes_output_dir.glob("*.pdf"):
             if re.fullmatch(r"[0-9]+[.]pdf", pdf.name) and not pdf.is_symlink():
                 files["resumes/" + pdf.name] = pdf

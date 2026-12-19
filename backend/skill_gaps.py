@@ -1,16 +1,16 @@
 """Read-only technical evidence simulation. No application or eligibility state changes."""
 
+import json
+import re
 from collections import Counter
 from functools import lru_cache
 from itertools import combinations
-import json
-import re
 from statistics import mean
 
 from .pipeline import taxonomy
 from .pipeline.assessment import versionless
 from .pipeline.ats_inventory import fact_index
-from .pipeline.ats_keywords import canonical, contextual, vocabulary, normalized
+from .pipeline.ats_keywords import canonical, contextual, normalized, vocabulary
 from .pipeline.ghost_filter import clean
 
 # The catalog describes experiments, never achievements.

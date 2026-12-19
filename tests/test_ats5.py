@@ -17,7 +17,9 @@ class ATS5Tests(unittest.TestCase):
         self.assertEqual(self.check_terms(q, "No experience with Go, Python or Kubernetes.")["conceptual"], 0)
         self.assertEqual(self.check_terms(q, "Sin experiencia en Go, pero usé Python y Kubernetes.")["found"], 2)
         self.assertEqual(self.check_terms("Node.js and Python", "Never used Node.js or Python.")["conceptual"], 0)
-        self.assertEqual(self.check_terms("C, R, Spring, React and REST", "Vitamin C grade R Spring 2020 React to the rest of it")["found"], 0)
+        self.assertEqual(
+            self.check_terms("C, R, Spring, React and REST", "Vitamin C grade R Spring 2020 React to the rest of it")["found"], 0
+        )
         self.assertEqual(self.check_terms("C, R, Spring, React and REST", "C, R, Spring, React, REST")["found"], 5)
         self.assertEqual(self.check_terms("C", "C++ C#")["found"], 0)
         self.assertEqual(self.check_terms("C or R", "R")["total"], 1)
@@ -50,8 +52,10 @@ class ATS5Tests(unittest.TestCase):
             self.assertEqual(ats_documents.paginate_docx(b""), (None, "failed"))
 
     def test_fit_excludes_unreliable_keyword_samples(self):
-        r = dict(requirements=[dict(kind="mandatory", category="experience", state="unverified")],
-                 ats=dict(keywords=dict(low_confidence=True, percent=100)))
+        r = dict(
+            requirements=[dict(kind="mandatory", category="experience", state="unverified")],
+            ats=dict(keywords=dict(low_confidence=True, percent=100)),
+        )
         fit = diagnostics.competitiveness(r, 100)
         self.assertTrue(fit["provisional"])
         self.assertNotIn("literal", fit["weights"])
