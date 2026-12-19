@@ -19,6 +19,13 @@ class ATS6Tests(unittest.TestCase):
             self.assertEqual(kinds[required], "mandatory")
             self.assertIn(kinds[optional], ["preferred", "alternative"])
 
+    def test_grafana_k6_does_not_satisfy_grafana_dashboard_requirement(self):
+        quote = "Experience with Grafana dashboards and Grafana k6."
+        rows = scan(dict(description=quote), [dict(kind="mandatory", quote=quote)], "Ran load tests with Grafana k6.")["terms"]
+        hits = {r["term"]: bool(r["hit"]) for r in rows}
+        self.assertTrue(hits["k6"])
+        self.assertFalse(hits["grafana"])
+
     def test_discovery_is_not_proof(self):
         job = dict(description="Distributed systems and automated testing")
         signals = ats6.discovery(
