@@ -120,6 +120,7 @@ def _split_term(term):
 
 
 def contextual(text):
+    text = re.sub(r"(?i)\bgrafana\s+k6\b", "k6", text)
     text = re.sub(r"(?i)\b(?:series [cr]|[cr]&d|[cr]-suite|drive [cr]:|[cr] level|spring break)\b", " ", text)
     # A period inside a technology is not the end of a negation.
     text = re.sub(r"(?<=\w)\.(?=[a-zA-Z])|(?i:\.(?=net\b))", "\ue000", text)

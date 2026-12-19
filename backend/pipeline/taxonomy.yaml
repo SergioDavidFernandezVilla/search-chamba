@@ -135,6 +135,7 @@ tech:
   - Datadog
   - OpenTelemetry
   - Prometheus
+  - (?:Grafana\s+)?k6
   - Grafana
   - Sentry
   - GitHub Actions
@@ -152,6 +153,7 @@ tech:
 
 # Map lowercase variant -> canonical lowercase key.
 aliases:
+  grafana k6: k6
   golang: go
   google cloud platform: gcp
   google cloud: gcp
@@ -220,6 +222,7 @@ aliases:
 # Canonical spelling pairs used when rewriting bullets or validating dual-form skills.
 # Each entry maps lowercase surface form -> clean display casing.
 display_names:
+  k6: k6
   postgresql: PostgreSQL
   postgres: Postgres
   kubernetes: Kubernetes
