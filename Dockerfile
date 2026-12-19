@@ -40,7 +40,7 @@ RUN npm ci --ignore-scripts --no-audit --no-fund
 
 COPY web/app ./app
 COPY web/tsconfig.json web/next.config.mjs web/postcss.config.mjs web/next-env.d.ts ./
-RUN npm run build
+RUN npm run build && npm prune --omit=dev --ignore-scripts
 
 FROM node:24-bookworm-slim AS web
 WORKDIR /web
