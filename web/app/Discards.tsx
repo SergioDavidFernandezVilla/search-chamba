@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { RequestFn } from './api'
 
 export const availability: Record<string, string> = {
   active: 'Activa',
@@ -50,7 +51,6 @@ type Audit = {
   totals: Record<string, number>
   events: { title: string; company: string; reason: string; action: string; at: string }[]
 }
-type RequestFn = (path: string, method?: string, body?: unknown) => Promise<any>
 type Props = {
   busy: boolean
   request: RequestFn

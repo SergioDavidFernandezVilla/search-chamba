@@ -12,6 +12,7 @@ export class ApiError extends Error {
   }
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function request<T = any>(
   path: string,
   method = 'GET',
@@ -50,6 +51,8 @@ export async function request<T = any>(
   }
   return body
 }
+
+export type RequestFn = typeof request
 
 export async function downloadPDF(path: string, name: string) {
   const response = await fetch(api + path)

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { request } from './api'
 
 type Account = {
@@ -41,13 +41,19 @@ export function MailIdentities({
     [error, fail] = useState(''),
     [saving, lock] = useState(false)
   const path = '/mail/identities?job=' + job
+  const onAccountsRef = useRef(onAccounts)
+  useEffect(() => {
+    onAccountsRef.current = onAccounts
+  })
   useEffect(() => {
     let active = true
     request(path, 'POST')
       .then((data) => {
         if (active) {
           set(data)
-          onAccounts?.(Object.fromEntries(data.accounts.map((a: Account) => [a.account, a.email || ''])))
+          onAccountsRef.current?.(
+            Object.fromEntries(data.accounts.map((a: Account) => [a.account, a.email || ''])),
+          )
         }
       })
       .catch(() => {

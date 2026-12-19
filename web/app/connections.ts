@@ -1,4 +1,5 @@
 import type { Position } from './Positioning'
+import type { RequestFn as ApiRequestFn } from './api'
 export const channels: Record<string, string> = {
   unknown: 'Sin registrar',
   direct: 'Postulación directa',
@@ -55,7 +56,7 @@ export type Role = {
   title: string
   status: string
 }
-export type RequestFn = (path: string, method?: string, data?: unknown) => Promise<any>
+export type RequestFn = ApiRequestFn
 
 export function draft(c: Contact, role: Role | undefined, style: string, en: boolean, proof: string) {
   const company = role?.company || c.company

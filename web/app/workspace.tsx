@@ -1,61 +1,62 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { request } from './api'
 import type { Job } from './jobTypes'
 
-type Activity = { running: boolean; browser: number | null; logs: string[]; error: string | null }
+export type Activity = { running: boolean; browser: number | null; logs: string[]; error: string | null }
 
-type Queue = { items: Job[]; page: number; total: number; size: number; status: string }
+export type Queue = { items: Job[]; page: number; total: number; size: number; status: string }
 type ReportError = (e: unknown) => void
 
 export function useQueue(enabled: boolean, filters: Record<string, string>, report: ReportError) {
   useEffect(() => {
     if (!enabled) return
-    const renew = () => reload((n) => n + 1)
+    const renew = () => setRevision((n) => n + 1)
     window.addEventListener('focus', renew)
     return () => window.removeEventListener('focus', renew)
   }, [enabled])
   const key = new URLSearchParams(filters).toString()
+  const hasQuery = Boolean(filters.q)
   const [target, setTarget] = useState({ key, page: 1, focus: undefined as number | undefined })
   const [data, setResult] = useState<Queue & { path: string }>()
-  const lastKey = useRef(key)
-  const [revision, reload] = useState(0)
+  const [revision, setRevision] = useState(0)
+  const reportRef = useRef(report)
+  const filtersRef = useRef(filters)
+  useEffect(() => {
+    reportRef.current = report
+    filtersRef.current = filters
+  })
   const page = target.key === key ? target.page : 1
   const focus = target.key === key ? target.focus : undefined
   const path = '/queue?' + key + '&page=' + page + (focus ? '&focus=' + focus : '')
   useEffect(() => {
-    if (lastKey.current !== key) {
-      lastKey.current = key
-      if (target.key !== key) setTarget({ key, page: 1, focus: undefined })
-    }
     if (!enabled) return
     let live = true
     const controller = new AbortController()
     const timer = setTimeout(
       () => {
         request<Queue>(path, 'GET', undefined, controller.signal)
-          .then((data: Queue) => {
-            if (live) setResult({ ...data, path })
+          .then((next: Queue) => {
+            if (live) setResult({ ...next, path })
           })
           .catch((e) => {
-            if (live) report(e)
+            if (live) reportRef.current(e)
           })
       },
-      filters.q ? 200 : 0,
+      hasQuery ? 200 : 0,
     )
     return () => {
       live = false
       controller.abort()
       clearTimeout(timer)
     }
-  }, [enabled, path, revision])
-  return {
-    result: data?.path === path ? data : undefined,
-    reload: () => reload((n) => n + 1),
-    move: (page: number) => setTarget({ key, page, focus: undefined }),
-    locate: (id: number) =>
+  }, [enabled, hasQuery, path, revision])
+  const reload = useCallback(() => setRevision((n) => n + 1), [])
+  const move = useCallback((nextPage: number) => setTarget({ key, page: nextPage, focus: undefined }), [key])
+  const locate = useCallback(
+    (id: number) =>
       setTarget({
         key: new URLSearchParams({
-          ...filters,
+          ...filtersRef.current,
           status: 'all',
           saved_only: 'false',
           ats: '',
@@ -68,13 +69,26 @@ export function useQueue(enabled: boolean, filters: Record<string, string>, repo
         page: 1,
         focus: id,
       }),
+    [],
+  )
+  return {
+    result: data?.path === path ? data : undefined,
+    reload,
+    move,
+    locate,
   }
 }
 
 export function useActivity(refresh: () => Promise<void>, tell: (s: string) => void, report: ReportError) {
   const [activity, update] = useState<Activity>({ running: false, browser: null, logs: [], error: null })
-  const latest = useRef(refresh)
-  latest.current = refresh
+  const latestRef = useRef(refresh)
+  const tellRef = useRef(tell)
+  const reportRef = useRef(report)
+  useEffect(() => {
+    latestRef.current = refresh
+    tellRef.current = tell
+    reportRef.current = report
+  })
   useEffect(() => {
     let live = true
     const controller = new AbortController()
@@ -85,11 +99,11 @@ export function useActivity(refresh: () => Promise<void>, tell: (s: string) => v
         if (!live) return
         update(next)
         if ((activity.running && !next.running) || (activity.browser && !next.browser)) {
-          await latest.current()
-          if (activity.running) tell('Ciclo terminado. Consulta el registro.')
+          await latestRef.current()
+          if (activity.running) tellRef.current('Ciclo terminado. Consulta el registro.')
         }
       } catch (e) {
-        if (live) report(e)
+        if (live) reportRef.current(e)
       }
       if (live) timer = setTimeout(poll, activity.running || activity.browser ? 2000 : 15000)
     }
@@ -109,6 +123,16 @@ const labels: Record<string, string> = {
   completed: 'Completada',
   failed: 'Fallida',
   interrupted: 'Interrumpida',
+}
+const kindLabels: Record<string, string> = {
+  sync: 'Sincronización',
+  verify: 'Vigencia',
+  score: 'Reevaluación',
+  repair: 'Corrección de estados',
+}
+function runLabel(run: Run) {
+  if (run.kind.startsWith('auto-')) return 'Automática · ' + run.kind.slice(5)
+  return kindLabels[run.kind] ?? 'Formulario #' + run.job_id
 }
 export function RunHistory({ active }: { active: boolean }) {
   const [runs, setRuns] = useState<Run[]>([])
@@ -139,19 +163,8 @@ export function RunHistory({ active }: { active: boolean }) {
           : runs.map((r) => (
               <details key={r.id}>
                 <summary>
-                  {new Date(r.started_at.replace(' ', 'T') + 'Z').toLocaleString()} ·{' '}
-                  {r.kind.startsWith('auto-')
-                    ? 'Automática · ' + r.kind.slice(5)
-                    : r.kind === 'sync'
-                      ? 'Sincronización'
-                      : r.kind === 'verify'
-                        ? 'Vigencia'
-                        : r.kind === 'score'
-                          ? 'Reevaluación'
-                          : r.kind === 'repair'
-                            ? 'Corrección de estados'
-                            : 'Formulario #' + r.job_id}{' '}
-                  · {labels[r.status]}
+                  {new Date(r.started_at.replace(' ', 'T') + 'Z').toLocaleString()} · {runLabel(r)} ·{' '}
+                  {labels[r.status]}
                 </summary>
                 {r.logs.map((line, i) => (
                   <p key={i}>{line}</p>

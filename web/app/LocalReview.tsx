@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import type { Assessment } from './Requirements'
-
-type RequestFn = (path: string, method?: string, data?: unknown) => Promise<any>
+import type { RequestFn } from './api'
 const labels: Record<string, string> = {
   met: 'Cumplido',
   missing: 'No cumplido',

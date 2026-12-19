@@ -5,12 +5,13 @@ import { agenda, groups, localDay, offsetDay, queue, updateTask, type DailyJob }
 import Learning from './Learning'
 import { adjusted, type Dimension, type Report } from './outcomes'
 import type { Contact } from './connections'
+import type { RequestFn } from './api'
 import type { Application } from './metrics'
 
 type Props = {
   onRank: (name: string) => void
   jobs: DailyJob[] | null
-  request: (path: string, method?: string, data?: unknown) => Promise<any>
+  request: RequestFn
   openJob: (id: number) => void
   openContact: (id: number) => void
   openCase: (id: number) => void

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { request } from './api'
 
 type Repo = { id: number; name: string; private: boolean }
@@ -81,8 +81,12 @@ export default function Inventory({ close, open }: { close: () => void; open: (n
       lock(false)
     }
   }
+  const runRef = useRef(run)
   useEffect(() => {
-    run('status')
+    runRef.current = run
+  })
+  useEffect(() => {
+    void runRef.current('status')
   }, [])
   useEffect(() => {
     if (!device) return

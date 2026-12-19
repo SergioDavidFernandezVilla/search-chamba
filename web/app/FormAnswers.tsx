@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { RequestFn } from './api'
 
 type Prompt = { question: string; language: string; max_length?: number | null; word_limit?: number | null }
 type Checks = { errors: string[]; warnings: string[]; measurements: number }
@@ -24,7 +25,7 @@ export function FormAnswers({
   answers: Saved[]
   editable: boolean
   disabled: boolean
-  request: (path: string, method?: string, data?: unknown) => Promise<any>
+  request: RequestFn
   saved: (data: { answers: Saved[]; answers_revision: string }) => void
 }) {
   const [list, setList] = useState<Prompt[]>(),

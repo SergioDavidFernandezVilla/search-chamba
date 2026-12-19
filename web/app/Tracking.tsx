@@ -9,8 +9,7 @@ import { useEffect, useState } from 'react'
 import { Application, closed, stageOf, stages, summarize } from './metrics'
 import { agenda, localDay as day, updateTask, offsetDay } from './agenda'
 import { CalendarClock, Check, ChevronRight, Plus } from 'lucide-react'
-
-type RequestFn = (path: string, method?: string, data?: unknown) => Promise<any>
+import type { RequestFn } from './api'
 const when = (date: string) =>
   new Date(date).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' })
 const dateLabel = (date: string) =>
