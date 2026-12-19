@@ -91,6 +91,98 @@ def check_scope(data, scope=SCOPE):
         raise SetupError("Usa un cliente dedicado con permiso exclusivo de lectura.")
 
 
+def _dpapi_call(raw: bytes, *, protect: bool) -> bytes:
+    import ctypes
+    import sys
+    from ctypes import wintypes
+
+    if sys.platform != "win32":
+        raise OSError("Windows DPAPI solo está disponible en Windows.")
+
+    class DataBlob(ctypes.Structure):
+        _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+    if not raw:
+        return b""
+    buf = ctypes.create_string_buffer(raw, len(raw))
+    in_blob = DataBlob(len(raw), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char)))
+    out_blob = DataBlob()
+    crypt32 = ctypes.windll.crypt32
+    kernel32 = ctypes.windll.kernel32
+    kernel32.LocalFree.argtypes = [wintypes.HLOCAL]
+    kernel32.LocalFree.restype = wintypes.HLOCAL
+    flags = 0x01  # CRYPTPROTECT_UI_FORBIDDEN (current-user scope)
+    if protect:
+        fn = crypt32.CryptProtectData
+        fn.argtypes = [
+            ctypes.POINTER(DataBlob),
+            wintypes.LPCWSTR,
+            ctypes.POINTER(DataBlob),
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            wintypes.DWORD,
+            ctypes.POINTER(DataBlob),
+        ]
+        fn.restype = wintypes.BOOL
+        ok = fn(ctypes.byref(in_blob), "Search Chamba OAuth", None, None, None, flags, ctypes.byref(out_blob))
+    else:
+        fn = crypt32.CryptUnprotectData
+        fn.argtypes = [
+            ctypes.POINTER(DataBlob),
+            ctypes.POINTER(wintypes.LPWSTR),
+            ctypes.POINTER(DataBlob),
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            wintypes.DWORD,
+            ctypes.POINTER(DataBlob),
+        ]
+        fn.restype = wintypes.BOOL
+        ok = fn(ctypes.byref(in_blob), None, None, None, None, flags, ctypes.byref(out_blob))
+    if not ok:
+        raise OSError(ctypes.get_last_error() or "DPAPI call failed")
+    try:
+        return ctypes.string_at(out_blob.pbData, out_blob.cbData)
+    finally:
+        if out_blob.pbData:
+            kernel32.LocalFree(out_blob.pbData)
+
+
+def _read_token(path):
+    raw = json.loads(path.read_text(encoding="utf8"))
+    if isinstance(raw, dict) and "dpapi" in raw:
+        if os.name != "nt":
+            raise SetupError(
+                "Este token está cifrado con Windows DPAPI y no puede leerse en Linux/Docker. Vuelve a autorizar sin CHAMBA_DPAPI_TOKENS."
+            )
+        try:
+            blob = base64.b64decode(raw["dpapi"], validate=True)
+            decoded = json.loads(_dpapi_call(blob, protect=False).decode("utf8"))
+        except (OSError, ValueError, TypeError) as exc:
+            raise SetupError("No se pudo descifrar el token local con Windows DPAPI. Vuelve a autorizar.") from exc
+        if not isinstance(decoded, dict):
+            raise SetupError("El token descifrado no tiene un formato válido.")
+        return decoded
+    return raw
+
+
+def _write_token(path, saved, *, encrypt=None):
+    use_dpapi = getattr(settings, "chamba_dpapi_tokens", False) if encrypt is None else bool(encrypt)
+    if use_dpapi and os.name != "nt":
+        raise SetupError("CHAMBA_DPAPI_TOKENS solo está disponible en Windows nativo.")
+    payload = (
+        {"dpapi": base64.b64encode(_dpapi_call(json.dumps(saved).encode("utf8"), protect=True)).decode("ascii")} if use_dpapi else saved
+    )
+    token = json.dumps(payload)
+    temp = path.with_name(f".{path.name}.{secrets.token_hex(6)}.tmp")
+    try:
+        with os.fdopen(os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as stream:
+            stream.write(token)
+        temp.replace(path)
+    except BaseException:
+        temp.unlink(missing_ok=True)
+        raise
+
+
 def authorize(calendar=False, account="primary"):
     if calendar and account != "primary":
         raise SetupError("Calendar usa su propia autorización.")
@@ -149,24 +241,20 @@ def authorize(calendar=False, account="primary"):
     if not calendar and account != "primary":
         with httpx.Client(timeout=15) as session:
             email = address(session, data["access_token"])
-        if path.exists() and json.loads(path.read_text(encoding="utf8")).get("email") != email:
+        if path.exists() and _read_token(path).get("email") != email:
             raise SetupError("Esta etiqueta pertenece a otra cuenta. Usa otra etiqueta.")
         path.parent.mkdir(mode=0o700, exist_ok=True)
-    temp = path.with_suffix(".tmp")
     saved = dict(client_id=client["client_id"], refresh_token=data["refresh_token"])
     if not calendar and account != "primary":
         saved["email"] = email
-    token = json.dumps(saved)
-    with os.fdopen(os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as stream:
-        stream.write(token)
-    temp.replace(path)
+    _write_token(path, saved)
     print(("Calendar" if calendar else "Gmail") + " conectado en modo de solo lectura.")
 
 
 def access(client, calendar=False, account="primary"):
     path, saved = calendar_files() if calendar else account_files(account)
     config = credentials(path)
-    token = json.loads(saved.read_text(encoding="utf8"))
+    token = _read_token(saved)
     if token["client_id"] != config["client_id"]:
         raise ValueError("Cliente distinto")
     result = (

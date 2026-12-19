@@ -109,3 +109,10 @@ class MiddlewareTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(response.json(), {"detail": "Origen no permitido"})
                     self.assertNotIn("access-control-allow-origin", response.headers)
                     self.assertNotIn("cache-control", response.headers)
+
+    async def test_write_guard_covers_delete_and_patch(self):
+        for method in ("DELETE", "PATCH"):
+            with self.subTest(method=method):
+                response = await self.client.request(method, "/jobs/1")
+                self.assertEqual(response.status_code, 403)
+                self.assertEqual(response.json(), {"detail": "Origen no permitido"})

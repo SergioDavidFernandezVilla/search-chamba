@@ -13,7 +13,7 @@ from backend.pipeline import ghost_filter as ghost
 from backend.pipeline.ghost_filter import clean
 from backend.settings import settings
 
-from . import Job
+from . import Job, parse_rss
 
 REGION = re.compile(r"\b(mx|m\xe9xico|mexico|latam|latin america|am[e\xe9]rica latina)\b", re.I)
 
@@ -81,7 +81,7 @@ async def board_jobs(p, board):
         ]
     xml = await p.get(f"https://{token}.teamtailor.com/jobs.rss", rss=True)
     try:
-        items = ElementTree.fromstring(xml).findall(".//item")
+        items = parse_rss(xml).findall(".//item")
     except ElementTree.ParseError as exc:
         raise ValueError("Invalid Teamtailor RSS") from exc
     jobs = []

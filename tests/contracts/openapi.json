@@ -1,6 +1,51 @@
 {
   "components": {
     "schemas": {
+      "ActivityState": {
+        "properties": {
+          "browser": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Browser"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "logs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Logs",
+            "type": "array"
+          },
+          "running": {
+            "title": "Running",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "running",
+          "browser",
+          "logs",
+          "error"
+        ],
+        "title": "ActivityState",
+        "type": "object"
+      },
       "Annotation": {
         "properties": {
           "label": {
@@ -92,6 +137,7 @@
         "type": "object"
       },
       "Approval": {
+        "additionalProperties": false,
         "properties": {
           "confirmed": {
             "const": true,
@@ -99,6 +145,7 @@
             "type": "boolean"
           },
           "revision": {
+            "maxLength": 128,
             "title": "Revision",
             "type": "string"
           }
@@ -163,6 +210,19 @@
           "channel"
         ],
         "title": "Attribution",
+        "type": "object"
+      },
+      "BlockedCompany": {
+        "properties": {
+          "blocked": {
+            "title": "Blocked",
+            "type": "string"
+          }
+        },
+        "required": [
+          "blocked"
+        ],
+        "title": "BlockedCompany",
         "type": "object"
       },
       "Board": {
@@ -284,6 +344,7 @@
         "type": "object"
       },
       "Check": {
+        "additionalProperties": false,
         "properties": {
           "action": {
             "default": "check",
@@ -399,6 +460,7 @@
         "type": "object"
       },
       "Decision": {
+        "additionalProperties": false,
         "properties": {
           "notes": {
             "maxLength": 5000,
@@ -419,6 +481,24 @@
           "notes"
         ],
         "title": "Decision",
+        "type": "object"
+      },
+      "FavoriteStatus": {
+        "properties": {
+          "changed": {
+            "title": "Changed",
+            "type": "boolean"
+          },
+          "saved": {
+            "title": "Saved",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "changed",
+          "saved"
+        ],
+        "title": "FavoriteStatus",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -570,6 +650,7 @@
         "type": "object"
       },
       "KeywordOverride": {
+        "additionalProperties": false,
         "properties": {
           "kind": {
             "enum": [
@@ -866,6 +947,53 @@
         "title": "Preferences",
         "type": "object"
       },
+      "PreferencesStatus": {
+        "properties": {
+          "boards": {
+            "title": "Boards",
+            "type": "integer"
+          },
+          "calendar": {
+            "title": "Calendar",
+            "type": "boolean"
+          },
+          "configured": {
+            "title": "Configured",
+            "type": "boolean"
+          },
+          "gmail": {
+            "title": "Gmail",
+            "type": "boolean"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "boolean"
+          },
+          "profile": {
+            "title": "Profile",
+            "type": "boolean"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "string"
+          },
+          "values": {
+            "$ref": "#/components/schemas/Preferences"
+          }
+        },
+        "required": [
+          "values",
+          "revision",
+          "pending",
+          "profile",
+          "boards",
+          "configured",
+          "gmail",
+          "calendar"
+        ],
+        "title": "PreferencesStatus",
+        "type": "object"
+      },
       "ProfileEdit": {
         "properties": {
           "confirmed": {
@@ -1087,12 +1215,15 @@
         "type": "object"
       },
       "Recovery": {
+        "additionalProperties": false,
         "properties": {
           "content_hash": {
+            "maxLength": 128,
             "title": "Content Hash",
             "type": "string"
           },
           "reason": {
+            "maxLength": 200,
             "title": "Reason",
             "type": "string"
           }
@@ -1222,6 +1353,7 @@
         "type": "object"
       },
       "SentCV": {
+        "additionalProperties": false,
         "properties": {
           "format": {
             "enum": [
@@ -1278,6 +1410,78 @@
           "context"
         ],
         "title": "Snapshot",
+        "type": "object"
+      },
+      "TaskRun": {
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "logs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Logs",
+            "type": "array"
+          },
+          "started_at": {
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "job_id",
+          "started_at",
+          "finished_at",
+          "status",
+          "error",
+          "logs"
+        ],
+        "title": "TaskRun",
         "type": "object"
       },
       "ValidationError": {
@@ -1384,7 +1588,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityState"
+                }
               }
             },
             "description": "Successful Response"
@@ -1837,7 +2043,13 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Board"
+                  },
+                  "title": "Response Change Companies Put",
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -2543,7 +2755,9 @@
           "202": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityState"
+                }
               }
             },
             "description": "Successful Response"
@@ -2580,7 +2794,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/BlockedCompany"
+                }
               }
             },
             "description": "Successful Response"
@@ -2876,7 +3092,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/FavoriteStatus"
+                }
               }
             },
             "description": "Successful Response"
@@ -4007,7 +4225,9 @@
           "202": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityState"
+                }
               }
             },
             "description": "Successful Response"
@@ -4101,7 +4321,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PreferencesStatus"
+                }
               }
             },
             "description": "Successful Response"
@@ -4136,7 +4358,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PreferencesStatus"
+                }
               }
             },
             "description": "Successful Response"
@@ -4162,7 +4386,16 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "title": "Response Privacy Privacy Get",
+                  "type": "object"
+                }
               }
             },
             "description": "Successful Response"
@@ -4454,7 +4687,13 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TaskRun"
+                  },
+                  "title": "Response Runs Runs Get",
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -4589,7 +4828,9 @@
           "202": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityState"
+                }
               }
             },
             "description": "Successful Response"

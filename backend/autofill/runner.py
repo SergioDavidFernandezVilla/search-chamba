@@ -1,6 +1,7 @@
 import argparse
 import asyncio
 import json
+import logging
 import re
 import sqlite3
 from contextlib import closing
@@ -280,9 +281,10 @@ async def run(job_id, smoke, revision=None):
                     print("Valores sintéticos verificados:", actual)
                     if not actual:
                         raise ValueError("No se verificaron campos")
-            except Exception:
+            except Exception as exc:
                 if smoke:
                     raise
+                logging.warning("Prellenado parcial (%s)", type(exc).__name__)
                 print("Prellenado parcial. Revisa los campos pendientes.")
             if not smoke:
                 print("Revisa los campos, CAPTCHA y envío manual. Cierra la pestaña al terminar.", flush=True)

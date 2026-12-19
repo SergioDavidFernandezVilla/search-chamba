@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, Response
 from backend import favorites, history, tracking, vacancies
 from backend.api_dependencies import connect
 from backend.api_runtime import state
-from backend.api_schemas import Check, Decision, KeywordOverride, Recovery, SentCV
+from backend.api_schemas import Check, Decision, FavoriteStatus, KeywordOverride, Recovery, SentCV
 from backend.ats import Poller
 from backend.job_queries import VISIBLE, detail, list_jobs, screen_jobs
 from backend.settings import settings as cfg
@@ -280,7 +280,7 @@ def queue(
     return list_jobs(page, size, status, ats, region, tier, decision, q, minimum, focus, saved_only)
 
 
-@router.put("/jobs/{id}/favorite")
+@router.put("/jobs/{id}/favorite", response_model=FavoriteStatus)
 def favorite(id: int, saved: bool):
     with closing(connect()) as db, db:
         db.execute("BEGIN IMMEDIATE")

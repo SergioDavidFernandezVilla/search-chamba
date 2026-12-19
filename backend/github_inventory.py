@@ -8,6 +8,7 @@ import sqlite3
 import time
 from contextlib import closing
 from datetime import UTC, datetime
+from typing import Any
 from urllib.parse import quote
 
 import httpx
@@ -18,8 +19,8 @@ from backend.settings import settings
 API = "https://api.github.com"
 LOGIN = "https://github.com/login/"
 lock = asyncio.Lock()
-session = {}
-pending = {}
+session: dict[str, Any] = {}
+pending: dict[str, Any] = {}
 paused = False
 MANIFESTS = {"requirements.txt", "pyproject.toml", "package.json", "go.mod", "cargo.toml", "cmakelists.txt"}
 TOOLS = (

@@ -12,7 +12,7 @@ from unittest.mock import patch
 from fastapi import HTTPException
 
 from backend.history import VERSION, original_pdf, snapshot
-from backend.pipeline.assessment import Requirement, assessment, audit, priority
+from backend.pipeline.assessment import Requirement, audit, priority
 from backend.pipeline.cv_quality import evidence
 from backend.pipeline.privacy import outbound
 from backend.pipeline.review import Review, resolve, revision

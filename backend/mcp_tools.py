@@ -111,7 +111,7 @@ def search_jobs(
 ) -> dict[str, Any]:
     """Busca puestos o empresas. Por defecto solo vacantes abiertas. last_hours=0 omite el filtro de tiempo."""
     sql = SUMMARY
-    args = []
+    args: list[Any] = []
     if query.strip():
         sql += " AND instr(fold(j.title||' '||c.name),?)>0"
         args.append(query.strip().casefold())
@@ -196,7 +196,7 @@ def compare_jobs(job_ids: Annotated[list[JobId], Field(min_length=2, max_length=
 @safe
 def get_skill_gaps(minimum_score: Annotated[int, Field(ge=0, le=100)] = 55, limit: Limit = 10) -> dict[str, Any]:
     """Agrupa brechas técnicas con cita verificada en vacantes activas compatibles. Desconocido no equivale a faltante."""
-    gaps = Counter()
+    gaps: Counter[tuple[Any, Any]] = Counter()
     with reader() as db:
         for row in db.execute(
             SUMMARY

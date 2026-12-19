@@ -75,11 +75,18 @@ class Eligibility(unittest.TestCase):
             experiences=[SimpleNamespace(company="Example Corp")],
             projects=[SimpleNamespace(name="PrivateProject", confidential=True)],
         )
-        text = "Ana Perez at Example Corp, ana@example.com, github.com/fake PrivateProject Node.js"
+        text = "Ana Perez at Example Corp, ana@example.com, github.com/fake PrivateProject Node.js Socket.io ASP.NET"
         clean = privacy.redact(text, privacy.sensitive_names(profile))
         for token in ["Ana", "Perez", "Example", "@", "github", "fake", "PrivateProject"]:
             self.assertNotIn(token, clean)
-        self.assertIn("Node.js", clean)
+        for tech in ["Node.js", "Socket.io", "ASP.NET"]:
+            self.assertIn(tech, clean)
+
+    def test_parse_rss_rejects_oversized_payload(self):
+        from backend.ats import MAX_RSS_BYTES, parse_rss
+
+        with self.assertRaises(ValueError):
+            parse_rss(b"x" * (MAX_RSS_BYTES + 1))
 
 
 class TemporaryDatabase(unittest.TestCase):
@@ -130,3 +137,25 @@ class TemporaryDatabase(unittest.TestCase):
                 db.execute("UPDATE applications SET drafted_answers_json=NULL")
                 raise RuntimeError
             self.assertEqual(len(answers.previous_answers(1)), 1)
+
+    def test_inline_migrations_match_fresh_schema(self):
+        def snapshot(conn):
+            rows = conn.execute(
+                "SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY type, name"
+            ).fetchall()
+            return [(t, n, " ".join(s.split())) for t, n, s in rows]
+
+        fresh = sqlite3.connect(":memory:")
+        self.addCleanup(fresh.close)
+        migrations.migrate(fresh)
+        upgraded = sqlite3.connect(":memory:")
+        self.addCleanup(upgraded.close)
+        migrations.migrate(upgraded)
+        upgraded.executescript(
+            "DROP TRIGGER archive_reviewed_answers; DROP TABLE ats_outcomes; DROP TABLE ats_documents;"
+            "DROP TABLE tailored_cv_reports; DROP TABLE cv_versions; DROP TABLE answer_history;"
+            "DROP INDEX jobs_status_score; DROP TABLE mail_aliases; DROP TABLE mail_accounts; DROP TABLE mail_choices;"
+            "DROP TABLE mail_people; DROP TABLE mail_index; PRAGMA user_version=4;"
+        )
+        migrations.migrate(upgraded)
+        self.assertEqual(snapshot(upgraded), snapshot(fresh))

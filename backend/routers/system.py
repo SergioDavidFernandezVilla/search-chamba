@@ -12,6 +12,7 @@ from backend import preferences, vacancies
 from backend.ai_usage import BudgetError
 from backend.api_dependencies import connect
 from backend.api_runtime import launch, log, state
+from backend.api_schemas import ActivityState, TaskRun
 from backend.ats import Poller
 from backend.pipeline import ghost_filter as ghost
 from backend.pipeline.__main__ import process
@@ -24,12 +25,12 @@ privacy_router = APIRouter()
 router = APIRouter()
 
 
-@privacy_router.get("/privacy")
+@privacy_router.get("/privacy", response_model=dict[str, list[str]])
 def privacy():
     return CATEGORIES
 
 
-@router.get("/activity")
+@router.get("/activity", response_model=ActivityState)
 async def activity():
     return state
 
@@ -106,7 +107,7 @@ async def cycle(limit, *, search_only=False):
         state["running"] = False
 
 
-@router.post("/sync", status_code=202)
+@router.post("/sync", status_code=202, response_model=ActivityState)
 async def sync(limit: int = 0, search_only: bool = False):
     if state["running"] or state["browser"] or limit < 0:
         raise HTTPException(409, "Hay una tarea en curso o el límite es inválido")
@@ -116,7 +117,7 @@ async def sync(limit: int = 0, search_only: bool = False):
     return state
 
 
-@router.get("/runs")
+@router.get("/runs", response_model=list[TaskRun])
 def runs():
     with closing(connect()) as db:
         return [{**row, "logs": json.loads(row["logs"])} for row in db.execute("SELECT * FROM task_runs ORDER BY id DESC LIMIT 50")]
@@ -159,7 +160,7 @@ async def maintenance_cycle(batch):
         state["running"] = False
 
 
-@router.post("/maintenance", status_code=202)
+@router.post("/maintenance", status_code=202, response_model=ActivityState)
 async def maintenance_batch(batch: MaintenanceBatch):
     from backend import maintenance
 
@@ -192,7 +193,18 @@ def automation_status():
         return status(db, cfg)
 
 
-@router.get("/preferences")
+class PreferencesStatus(BaseModel):
+    values: preferences.Preferences
+    revision: str
+    pending: bool
+    profile: bool
+    boards: int
+    configured: bool
+    gmail: bool
+    calendar: bool
+
+
+@router.get("/preferences", response_model=PreferencesStatus)
 def preferences_status():
     from yaml import YAMLError
 
@@ -221,7 +233,7 @@ def preferences_status():
     )
 
 
-@router.put("/preferences")
+@router.put("/preferences", response_model=PreferencesStatus)
 def change_preferences(values: preferences.Preferences, revision: str):
     try:
         if not preferences.save(cfg, values, revision):

@@ -5,11 +5,20 @@ from collections import defaultdict
 from datetime import UTC, datetime
 from typing import Literal
 from urllib.parse import unquote_plus, urlsplit
+from xml.etree import ElementTree
 
 import httpx
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
 from backend.settings import settings
+
+MAX_RSS_BYTES = 10 * 1024 * 1024
+
+
+def parse_rss(xml):
+    if len(xml) > MAX_RSS_BYTES:
+        raise ValueError("Feed RSS demasiado grande")
+    return ElementTree.fromstring(xml)
 
 
 def canonical_url(url):
@@ -73,7 +82,7 @@ class Poller:
     def __init__(self, client: httpx.AsyncClient):
         self.client = client
         self.slots = asyncio.Semaphore(settings.ats_concurrency)
-        self.locks = defaultdict(asyncio.Lock)
+        self.locks: defaultdict[str | None, asyncio.Lock] = defaultdict(asyncio.Lock)
         self.interval = settings.ats_interval
 
     async def get(self, url, *, rss=False, attempts=3, **params):

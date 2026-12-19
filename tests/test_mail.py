@@ -222,6 +222,8 @@ class MailTests(unittest.IsolatedAsyncioTestCase):
 
     def test_loopback_authorization(self):
         self.files[0].write_text(json.dumps(dict(installed=dict(client_id="id", client_secret="private"))))
+        # A stale .tmp file from an interrupted run must not block saving a new token.
+        self.files[1].with_suffix(".tmp").write_text("stale")
         requests = []
         with ThreadPoolExecutor(max_workers=1) as pool:
 
@@ -316,3 +318,21 @@ class MailTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.api.post("/mail/b/review", json=msg)).status_code, 409)
         self.assertEqual((await self.api.post("/mail/b/review", json=dict(action="dismiss", revision=0))).status_code, 200)
         self.assertEqual(self.db.execute("SELECT count(*) FROM application_events").fetchone()[0], 1)
+
+    def test_dpapi_token_roundtrip_and_platform_guard(self):
+        import os
+
+        token_path = self.files[1]
+        payload = {"client_id": "id", "refresh_token": "super-secret-refresh"}
+        with patch.object(gmail.os, "name", "posix"):
+            with self.assertRaisesRegex(gmail.SetupError, "Windows nativo"):
+                gmail._write_token(token_path, payload, encrypt=True)
+            token_path.write_text(json.dumps({"dpapi": "AAAA"}), encoding="utf8")
+            with self.assertRaisesRegex(gmail.SetupError, "Linux/Docker"):
+                gmail._read_token(token_path)
+        if os.name == "nt":
+            gmail._write_token(token_path, payload, encrypt=True)
+            raw_text = token_path.read_text(encoding="utf8")
+            self.assertNotIn("super-secret-refresh", raw_text)
+            self.assertIn('"dpapi"', raw_text)
+            self.assertEqual(gmail._read_token(token_path), payload)

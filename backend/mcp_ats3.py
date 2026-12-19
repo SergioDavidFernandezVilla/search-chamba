@@ -48,7 +48,7 @@ def prepare_batch(keys):
     idx = {key: features(text) for key, text in fact_index(p).items()}
     frames = []
     revision = fingerprint(p)
-    for job, old, barrier, digest in rows:
+    for job, old, barrier, _digest in rows:
         new = recover(job, old, p, idx)
         new["profile_revision"] = revision
         info = new["ats3"]

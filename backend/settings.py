@@ -11,7 +11,7 @@ PLACEHOLDER = "sk-pega-aqui-tu-deepseek-api-key"
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=ROOT / ".env", env_file_encoding="utf-8-sig", extra="ignore", hide_input_in_errors=True)
-    llm_base_url: HttpUrl = "https://api.deepseek.com"
+    llm_base_url: HttpUrl = HttpUrl("https://api.deepseek.com")
     llm_api_key: SecretStr = SecretStr("")
     llm_model: str = Field(default="deepseek-flash", min_length=1)
     llm_reasoning_effort_scoring: Effort = "low"
@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = Field(default=60, gt=0, allow_inf_nan=False)
     cv_excluded_domains: str = ""
     chamba_soffice: str = ""
+    chamba_dpapi_tokens: bool = False
     database_path: Path = Path("data/jobs.db")
     blocklist_path: Path = Path("config/blocklist.yaml")
     companies_config_path: Path = Path("config/companies.yaml")
@@ -52,7 +53,7 @@ class Settings(BaseSettings):
     automation_backup: bool = True
     api_host: str = "127.0.0.1"
     api_port: int = Field(default=8000, ge=1, le=65535)
-    next_public_api_url: HttpUrl = "http://127.0.0.1:8000"
+    next_public_api_url: HttpUrl = HttpUrl("http://127.0.0.1:8000")
 
     @field_validator(
         "blocklist_path", "database_path", "companies_config_path", "master_profile_path", "resumes_output_dir", "chrome_profile_dir"

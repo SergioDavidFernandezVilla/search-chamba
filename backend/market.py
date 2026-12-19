@@ -1,12 +1,12 @@
 """Local vacancy trends, salary ranges and monthly application cohorts."""
 
 import html
-import json
 import re
 from collections import Counter, OrderedDict, defaultdict
 from datetime import UTC, datetime, timedelta
 from statistics import median
 from threading import Lock
+from typing import Any
 
 from backend import conversions
 from backend.job_queries import VISIBLE
@@ -138,7 +138,7 @@ def salary(text):
 
 
 # Cache only derived attributes, never descriptions or applicant data.
-_cache = OrderedDict()
+_cache: OrderedDict[Any, Any] = OrderedDict()
 _lock = Lock()
 
 

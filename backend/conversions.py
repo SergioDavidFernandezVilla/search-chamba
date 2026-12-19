@@ -4,7 +4,7 @@ from collections import defaultdict
 from datetime import UTC, datetime
 from math import sqrt
 from statistics import median
-from typing import Literal
+from typing import Any, Literal
 
 from backend.learning import MATURITY, MIN_GROUP, score_band
 
@@ -91,7 +91,7 @@ def interval(k, n):
 
 def report(db, dimension: Dimension, metric: Metric, since=None, mature=True, now=None):
     now = now or datetime.now(UTC)
-    cases = {}
+    cases: dict[Any, Any] = {}
     query = db.execute(QUERY, dict(now=now.isoformat(), since=since.isoformat() if since else None))
     names = [d[0] for d in query.description]
     for raw in query:

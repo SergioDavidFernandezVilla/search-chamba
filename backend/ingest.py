@@ -66,7 +66,7 @@ def ingest(db, rows):
         data = [dict(r, id=i, company_id=token) for i, (r, j) in enumerate(items)]
         reasons, duplicates = ghost.classify(data, now, policy, geo=False)
         candidates = [job for _, job in items]  # prepare() persists the reasons after ingestion.
-        for i, (r, j) in enumerate(items):
+        for i, (r, _j) in enumerate(items):
             if i in reasons or i in duplicates:
                 counts["other"] += 1
             elif ghost.reject(r, policy=policy, now=now, country_code=code) == GEO:
