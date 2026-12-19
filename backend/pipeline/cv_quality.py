@@ -7,6 +7,21 @@ from urllib.parse import urlsplit
 from pypdf import PdfReader
 
 
+def excluded_link(url):
+    """Only filter resume links. Keep the profile intact for other uses."""
+    from backend.settings import settings
+    excluded = getattr(settings, "cv_excluded_domains", "") or ""
+    try:
+        host = (urlsplit(url if "://" in url else "//" + url).hostname or "").lower().rstrip(".")
+    except ValueError:
+        return False
+    for domain in excluded.lower().split(","):
+        domain = domain.strip().strip(".")
+        if domain and (host == domain or host.endswith("." + domain)):
+            return True
+    return False
+
+
 class InvalidCV(ValueError):
     def __init__(self, report):
         self.report = report
@@ -108,6 +123,8 @@ def inspect_text(text, cv, requirements):
         errors.append("Correo de contacto inválido o ilegible.")
     for key in ("github", "linkedin", "portfolio"):
         url = cv.links.get(key, "")
+        if excluded_link(url):
+            continue
         try:
             parsed = urlsplit(url)
             valid = (parsed.scheme=="https" and parsed.hostname and "." in parsed.hostname

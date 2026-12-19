@@ -765,3 +765,17 @@ search-chamba/
 ## License
 
 See [LICENSE](LICENSE) for details.
+
+### Diagnóstico ATS 5
+
+La vista del CV separa calidad de presentación, ajuste a la oferta, cobertura de todas las palabras obligatorias y aprovechamiento de los términos respaldados por logros. La meta global requiere 90 % literal y 95 % conceptual. Las citas dudosas, menos de tres términos o prioridades pendientes hacen provisional el índice. Comprueba por separado el formulario, la residencia y los permisos de trabajo.
+
+El ajuste pondera requisitos obligatorios (30), coincidencias literales (15), conceptos (10), experiencia (15), proyectos (10), redacción (10), título (5) y deseables (5). Los pesos disponibles se normalizan y las dimensiones sin datos se omiten. Son indicadores locales, sin garantía de entrevista. El historial agrupa índices fiables por versión y rango, con al menos 14 días de seguimiento. Se muestran tasas desde 12 envíos por grupo. Una entrevista seguida de rechazo cuenta para ambos resultados. Los datos se usan para revisar los pesos, sin modificarlos automáticamente.
+
+Para comprobar el DOCX, configura CHAMBA_SOFFICE en .env con la ruta a soffice.exe o instala LibreOffice en PATH. Las rutas relativas se resuelven desde el repositorio. La conversión usa un perfil temporal local. Un fallo del motor configurado o más de una página impiden guardar la variante personalizada. Si no hay motor, se informa que la paginación está sin verificar. La paginación puede variar en Microsoft Word. La plantilla LaTeX muestra los enlaces como texto si la caché no incluye hyperref.
+
+### ATS 6.0
+
+La vista previa con evolve compara hasta seis enfoques de ordenación sobre los logros seleccionados. Descarta duplicados y comprueba el documento ganador. El análisis semántico propone evidencias que requieren revisión. La ubicación de términos respaldados se pondera en experiencia (35), proyectos (25), resumen (20), habilidades (15) y título (5). El historial compara grupos de la misma versión con al menos 12 envíos maduros por lado y usa diferencias de entrevistas u ofertas solo para desempatar estrategias con intervalos separados.
+
+El banco local usa python -m scripts.ats_benchmark freeze para guardar una línea base nueva en artifacts/ats6. No sobrescribe la existente. Revisa las citas con python -m scripts.ats_benchmark show y etiqueta cada fila en labels.txt con claves de VOCAB separadas por espacios. Separa obligatorias de otras relevantes con |. Ejecuta python -m scripts.ats_benchmark score --end 20 durante el desarrollo y python -m scripts.ats_benchmark score una vez reservadas las otras 80 vacantes para la prueba final. No subas textos de vacantes ni perfiles privados al repositorio.

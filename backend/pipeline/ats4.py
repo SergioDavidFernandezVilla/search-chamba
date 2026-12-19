@@ -5,12 +5,14 @@ from collections import Counter
 from . import taxonomy
 from .ats3 import positive
 from .ats_inventory import fact_index, WORD, NOISE
-from .ats_keywords import scan, normalized, clauses, segment_blocks, canonical, GROUP, PHRASE, ALIASES, versionless
+from .ats_keywords import scan, contextual, normalized, clauses, segment_blocks, canonical, GROUP, PHRASE, ALIASES, versionless
 from .assessment import technologies
 from .ghost_filter import clean
 from .transfer import PAIRS
 
-VERSION = "4.0"
+from . import ats6
+
+VERSION = "6.0"
 DISPLAY = taxonomy.display_names()
 # Unambiguous spelling aliases safe for case-insensitive canonical comparison.
 AMBIGUOUS_SHORT = frozenset({"go", "js", "ts", "ai", "ml", "dl", "qa", "node", "k8", "css", "html"})
@@ -124,7 +126,7 @@ def title_match(job, draft):
 
 
 def literal(value, term):
-    return bool(re.search(r"(?<!\w)" + re.escape(term) + r"(?!\w)", versionless(normalized(value))))
+    return bool(re.search(r"(?<!\w)" + re.escape(term) + (r"(?![\w+#])" if term == "c" else r"(?!\w)"), versionless(contextual(value))))
 
 
 def sections(draft, visible):
@@ -137,24 +139,38 @@ def sections(draft, visible):
     )
 
 
+TEST_COUNT = re.compile(r"\b(\d{1,6}) unit(?: and |/)integration tests\b", re.I)
+
+
+def test_suite_phrase(value):
+    """Describe an existing collection, without asserting design, ownership or regression coverage."""
+    return TEST_COUNT.sub(r"a test suite of \g<0>", value, count=1) if "test suite" not in value.lower() else value
+
+
 def analyze(report, draft, visible, facts, job, requirements, *, fill_ratio=None):
     ats = report["ats"]
     kw = ats["keywords"]
     fields = sections(draft, visible)
-    supported = " ".join(re.sub(r"\bctest suites\b", "ctest test suites", positive(value)) for value in facts.values())
+    supported = " ".join(re.sub(r"\bctest suites\b", "ctest test suites", test_suite_phrase(positive(value))) for value in facts.values())
+    supported = contextual(supported)
     source_terms = set().union(*technologies(supported))
     core = [row for row in kw["terms"] if row["kind"] == "mandatory"]
     preferred = [row for row in kw["terms"] if row["kind"] == "preferred"]
     for row in core:
         terms = row["term"].split(" / ")
         row["locations"] = [name for name, text in fields.items() if any(literal(text, t) for t in terms)]
-        row["backed"] = any(literal(supported, t) or ALIASES.get(t, t) in source_terms for t in terms)
+        row["backed"] = any(
+            literal(supported, t) or ALIASES.get(t, t) in source_terms
+            or (t == "test suites" and literal(supported, "test suite")) for t in terms
+        )
     backed = [r for r in core if r["backed"]]
     kw["supported_total"] = len(backed)
     kw["supported_found"] = sum(bool(r["locations"]) for r in backed)
     kw["supported_concepts"] = sum(bool(r["locations"] or r["equivalent"]) for r in backed)
     kw["skills_only"] = [r["term"] for r in core if r["locations"] == ["skills"]]
     kw["novel"] = novel(job, requirements)
+    ats["placement"] = ats6.placement(core, visible, set(report.get("project_bullets", [])), draft, literal)
+    ats["semantic_review"] = ats6.discovery(job, requirements, facts)
     ats["preferred_total"] = len(preferred)
     ats["preferred_found"] = sum(bool(r["hit"] or r["equivalent"]) for r in preferred)
     ats["title_match"] = title_match(job, draft)
@@ -177,13 +193,22 @@ def analyze(report, draft, visible, facts, job, requirements, *, fill_ratio=None
         long=[k for k, v in visible.items() if len(v.split()) > 35],
     )
     ats["document_pass"] = ats["order"] and ats["readability"] == 100
-    ats["keyword_target"] = (
+    ats["document_pass"] &= ats.get("docx_pages") in (None, 1) and ats.get("docx_engine") != "failed"
+    ats["supported_target"] = (
         bool(backed)
         and not kw["low_confidence"]
         and (kw["supported_found"] * 100 >= 90 * len(backed) and kw["supported_concepts"] * 100 >= 95 * len(backed))
     )
+    ats["keyword_target"] = (
+        not kw["low_confidence"] and kw["percent"] >= 90 and kw["conceptual_percent"] >= 95
+    )
+    kw["unsupported"] = [r["term"] for r in core if not r["backed"]]
     ats["next_step"] = (
-        "Revisa el orden y los campos extraídos."
+        "Reduce el documento Word a una página."
+        if ats.get("docx_pages", 1) not in (1, None)
+        else "No se pudo convertir el DOCX con LibreOffice."
+        if ats.get("docx_engine") == "failed"
+        else "Revisa el orden y los campos extraídos."
         if not ats["document_pass"]
         else "Recupera los logros omitidos."
         if ats["omitted"]
@@ -191,6 +216,8 @@ def analyze(report, draft, visible, facts, job, requirements, *, fill_ratio=None
         if ats.get("stuffing")
         else "Clasifica los términos pendientes de la descripción."
         if kw["review"]
+        else "Revisa el anuncio y sus requisitos antes de interpretar la cobertura."
+        if kw["low_confidence"]
         else "Revisa equivalencias con respaldo."
         if kw["reformulate"]
         else "Comprueba las brechas con ejemplos verificables."
@@ -205,8 +232,11 @@ def rank(report):
     return (
         a["document_pass"],
         report["earned"],
+        (report["diagnosis"].get("fit") or {}).get("score") or 0,
+        -len(a.get("stuffing", [])),
         kw["supported_found"],
         report["diagnosis"]["quality"],
+        (a.get("placement") or {}).get("score") or 0,
         tm if tm is not None else -1,
         -len(kw.get("skills_only") or ()),
         a.get("preferred_found", 0),
@@ -249,6 +279,10 @@ def optimize_lines(draft, profile, job, requirements):
         if draft.language == "en" and "test suites" in targets and literal(positive(facts[line.id]), "ctest suites"):
             text = re.sub(r"\bCTest suites\b", "test suites with CTest", text)
         src_pos = positive(facts[line.id])
+        if draft.language == "en" and {"test suite", "test suites"}.intersection(targets):
+            count = TEST_COUNT.search(text)
+            if count and count[1] in TEST_COUNT.findall(src_pos) and re.search(r"\b(?:with|using) $", text[:count.start()]):
+                text = test_suite_phrase(text)
         for term in targets:
             if term not in names:
                 continue
@@ -262,7 +296,10 @@ def optimize_lines(draft, profile, job, requirements):
         # Move independently phrased results forward, never detach a condition or pronoun.
         parts = re.split(r"(?<=[.!?])\s+", text)
         if len(parts) > 1 and all(SENTENCE_LEAD.match(p) for p in parts):
-            parts.sort(key=lambda s: -sum(literal(s, t) for t in targets))
+            parts.sort(key=lambda s: (
+                bool(focus and re.search(focus, positive(s))), sum(literal(s, t) for t in targets),
+                bool(MEASURE.search(s)),
+            ), reverse=True)
             text = " ".join(parts)
         lines.append(line.model_copy(update={"wording": text}) if text != (line.wording or facts[line.id]) else line)
     related = inventory(profile, job)
@@ -287,4 +324,14 @@ def optimize_lines(draft, profile, job, requirements):
         return (0 if low in targets or c in target_canon else 1 if low in preferred_targets or c in pref_canon else 2, idx)
 
     reordered_skills = [skill for _, skill in sorted(enumerate(draft.skills), key=skill_key)]
-    return draft.model_copy(update={"bullets": sorted(lines, key=priority, reverse=True), "skills": reordered_skills})
+    changes = {"bullets": sorted(lines, key=priority, reverse=True), "skills": reordered_skills}
+    # Orthographic variants only, leaving employer names and historical job titles intact.
+    for field in ("headline", "summary"):
+        value = getattr(draft, field)
+        for term in targets:
+            if term in ("full stack", "front end", "back end"):
+                value = re.sub(r"\b" + term.replace(" ", "[-]?") + r"\b",
+                               lambda m: term.title() if m[0][0].isupper() else term, value, flags=re.I)
+        if len(value) <= (95 if field == "headline" else 480):
+            changes[field] = value
+    return type(draft).model_validate({**draft.model_dump(), **changes})

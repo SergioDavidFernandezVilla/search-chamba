@@ -13,6 +13,25 @@ type Reader = {
   structure?: { valid: boolean; issues: string[]; roles: number }
 }
 type Cohorts = {
+  learning?: {
+    dimension: string
+    label: string
+    version: number
+    n: number
+    comparison_n: number
+    delta: number
+    signal: string
+  }[]
+  calibration?: {
+    version: number
+    band: string
+    n: number
+    interviews: number
+    rejected: number
+    rate: number | null
+    rejection_rate: number | null
+    interval: number[] | null
+  }[]
   observations?: {
     dimension: string
     label: string
@@ -52,6 +71,14 @@ const names: Record<string, string> = {
 export type Diagnosis = {
   version?: number
   quality: number
+  fit?: {
+    score: number | null
+    total: number
+    missing: number
+    provisional: boolean
+    components: Record<string, number | null>
+    weights: Record<string, number>
+  }
   technical_provisional?: boolean
   weights: Record<string, number>
   effective_weights?: Record<string, number>
@@ -64,6 +91,8 @@ export type Screening = {
   provider: string | null
   required: number | null
   risks: string[]
+  flags?: string[]
+  required_risks?: string[]
   restrictions: string[]
   hint: string
   geography: string
@@ -86,10 +115,14 @@ export type ATSVersion = {
   sent_format?: string
 }
 export type Readers = {
+  placement?: { total: number; counts: Record<string, number>; weights: Record<string, number> }
+  semantic_review?: { topic: string; question: string; candidates: string[] }[]
   readers?: Record<string, Reader>
   unavailable?: string[]
   document_pass?: boolean
   docx_estimated_pages?: number
+  docx_pages?: number | null
+  docx_engine?: string
   writing?: { measured: string[]; early_metrics: number; repeated: string[] }
 }
 export function ATSDiagnostics({ id, report, checks }: { id: number; report: ATSVersion; checks: Readers }) {
@@ -112,7 +145,7 @@ export function ATSDiagnostics({ id, report, checks }: { id: number; report: ATS
       <div className="cv-line">
         <b>
           ATS {report.semantic_version ?? String(d.version ?? 2) + '.0'} ·{' '}
-          {d.version === 4 ? 'Presentación de la evidencia' : 'Calidad del CV'}
+          {(d.version ?? 0) >= 4 ? 'Presentación de la evidencia' : 'Calidad del CV'}
         </b>
         <strong>{d.quality}/100</strong>
       </div>
@@ -123,12 +156,76 @@ export function ATSDiagnostics({ id, report, checks }: { id: number; report: ATS
           Descargar Word
         </a>
       </div>
+      {d.fit && (
+        <details open>
+          <summary>
+            Ajuste a la vacante · {d.fit.score == null ? 'Sin datos' : d.fit.score + '/100'}
+            {d.fit.provisional && ' · Provisional'}
+          </summary>
+          <p>
+            {d.fit.missing} de {d.fit.total} requisitos obligatorios sin acreditar en el CV.
+          </p>
+          <small>
+            Índice orientativo independiente de la calidad de redacción. Las dimensiones sin datos se excluyen
+            del cálculo.
+          </small>
+          {Object.entries(d.fit.weights).map(([key, weight]) => (
+            <p key={key}>
+              {
+                (
+                  {
+                    mandatory: 'Obligatorios',
+                    literal: 'Coincidencias literales',
+                    concepts: 'Conceptos',
+                    experience: 'Experiencia',
+                    projects: 'Proyectos',
+                    writing: 'Redacción',
+                    title: 'Título',
+                    preferred: 'Deseables',
+                  } as Record<string, string>
+                )[key]
+              }
+              {' · '}
+              {d.fit?.components[key]}% · peso {weight}
+            </p>
+          ))}
+        </details>
+      )}
       <small>
-        Índice local ponderado ·{' '}
+        Calidad de presentación ·{' '}
         {d.review_needed ? 'Revisa los puntos pendientes' : 'Requisitos obligatorios cubiertos'}
       </small>
       <details>
         <summary>Desglose del índice</summary>
+        {!!checks.placement?.total && (
+          <>
+            <p>
+              Términos respaldados por sección · {checks.placement.total} en total. Cada término cuenta una
+              vez por sección.
+            </p>
+            {Object.entries(checks.placement.counts).map(([key, count]) => (
+              <p key={key}>
+                {
+                  (
+                    {
+                      experience: 'Experiencia',
+                      projects: 'Proyectos',
+                      summary: 'Resumen',
+                      skills: 'Habilidades',
+                      headline: 'Título',
+                    } as Record<string, string>
+                  )[key]
+                }{' '}
+                · {count} · peso {checks.placement?.weights[key]}%
+              </p>
+            ))}
+          </>
+        )}
+        {checks.semantic_review?.map((row) => (
+          <p key={row.topic}>
+            {row.topic} · {row.candidates.length} logros relacionados por verificar. {row.question}
+          </p>
+        ))}
         {checks.writing && (
           <p>
             {checks.writing.measured.length} logros con métricas · {checks.writing.early_metrics} entre los
@@ -140,7 +237,7 @@ export function ATSDiagnostics({ id, report, checks }: { id: number; report: ATS
         {Object.entries(d.effective_weights ?? d.weights).map(([k, w]) => (
           <div key={k} className="cv-line cv-item">
             <span>
-              {(d.version === 4 &&
+              {((d.version ?? 0) >= 4 &&
                 (
                   {
                     semantic: 'Evidencia aprovechada',
@@ -236,7 +333,10 @@ export function ATSDiagnostics({ id, report, checks }: { id: number; report: ATS
           </div>
         ))}
         {!!checks.unavailable?.length && <small>Sin ejecutar · {checks.unavailable.join(', ')}</small>}
-        {!!checks.docx_estimated_pages && checks.docx_estimated_pages > 1 && (
+        {checks.docx_pages != null && <p>DOCX en LibreOffice · {checks.docx_pages} pág.</p>}
+        {checks.docx_engine === 'failed' && <p>Falló la comprobación del DOCX en LibreOffice.</p>}
+        {checks.docx_engine === 'unavailable' && <p>LibreOffice no disponible. Paginación sin verificar.</p>}
+        {checks.docx_pages == null && !!checks.docx_estimated_pages && checks.docx_estimated_pages > 1 && (
           <small>
             Aviso · El Word podría ocupar {checks.docx_estimated_pages} páginas; revísalo al abrirlo.
           </small>
@@ -250,6 +350,10 @@ export function ATSDiagnostics({ id, report, checks }: { id: number; report: ATS
             ? 'Sin formulario verificado. Las preguntas eliminatorias siguen pendientes de revisión.'
             : s.required + ' preguntas obligatorias detectadas.'}
         </p>
+        {!!s.flags?.length && <p>Posibles condiciones excluyentes de la oferta · {s.flags.join(', ')}</p>}
+        {!!s.required_risks?.length && (
+          <p>Preguntas obligatorias sensibles · {s.required_risks.join(', ')}</p>
+        )}
         {!!s.risks.length && <p>Revisa las respuestas sobre {s.risks.join(', ')}.</p>}
         {s.restrictions.map((x, i) => (
           <p key={i}>{x}</p>
@@ -325,6 +429,28 @@ export function ATSDiagnostics({ id, report, checks }: { id: number; report: ATS
               Versiones enviadas hace al menos {history.days} días. El intervalo se muestra desde{' '}
               {history.minimum} casos por grupo.
             </p>
+            {history.learning?.map((row) => (
+              <p key={row.dimension + row.label + row.version}>
+                {row.dimension} · {row.label} · ATS {row.version} · {row.delta} puntos de diferencia en
+                entrevistas u ofertas frente al resto ({row.n} frente a {row.comparison_n}).{' '}
+                {row.signal === 'uncertain'
+                  ? 'Intervalos superpuestos.'
+                  : 'Asociación observada, sin atribuir causalidad.'}
+              </p>
+            ))}
+            {history.calibration?.length === 0 && (
+              <p>Aún no hay envíos maduros con índice de ajuste fiable para calibrar.</p>
+            )}
+            {history.calibration?.map((row) => (
+              <p key={row.version + row.band}>
+                Ajuste {row.band} · v{row.version} · {row.n} envíos · {row.interviews} con entrevista u oferta
+                · {row.rejected} con rechazo
+                {row.rate == null
+                  ? ' · Muestra insuficiente'
+                  : ' · Entrevistas u ofertas ' + row.rate + '% · Rechazos ' + row.rejection_rate + '%'}
+                {row.interval && ' · IC 95 % de entrevistas u ofertas ' + row.interval.join('–') + '%'}
+              </p>
+            ))}
             {!history.groups.length && (
               <small>
                 Sin envíos vinculados con suficiente antigüedad. Después de postularte puedes confirmar la

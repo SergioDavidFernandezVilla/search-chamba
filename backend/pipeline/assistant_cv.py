@@ -6,7 +6,7 @@ import re
 from urllib.parse import urlsplit, unquote
 
 from pypdf import PdfReader
-from backend.pipeline.cv_quality import compact, achievements
+from backend.pipeline.cv_quality import compact, achievements, excluded_link
 from backend.pipeline.assessment import audit, Requirement
 from backend.pipeline.ghost_filter import clean
 
@@ -148,7 +148,7 @@ def link_items(cv):
     items = []
     for key in ("github", "linkedin", "portfolio"):
         url = (cv.links.get(key) or "").strip()
-        if not url:
+        if not url or excluded_link(url):
             continue
         parts = urlsplit(url)
         label = unquote(url.removeprefix("https://").removeprefix("http://")).removeprefix("www.")
@@ -168,7 +168,7 @@ def markup(cv, language, projects_first):
 
     def anchor(url, label):
         parts = urlsplit(url)
-        if parts.scheme != "https" or not parts.hostname or parts.username:
+        if excluded_link(url) or parts.scheme != "https" or not parts.hostname or parts.username:
             return escape(label)
         return f'<a href="{escape(url)}">{escape(label)}</a>'
 

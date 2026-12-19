@@ -143,7 +143,9 @@ def render(profile):
     )
     env.filters["href"] = tex_href
     template = env.from_string(Path(__file__).with_suffix(".tex.j2").read_text(encoding="utf8"))
-    return template.render(p=profile)
+    from backend.pipeline.cv_quality import excluded_link
+    links = [profile.links[key] for key in ("github", "linkedin", "portfolio") if not excluded_link(profile.links[key])]
+    return template.render(p=profile, links=links)
 
 
 if __name__ == "__main__":

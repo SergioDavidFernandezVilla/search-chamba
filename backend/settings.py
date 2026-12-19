@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     priority_score: int = Field(default=75, ge=0, le=100)
     llm_max_tokens: int = Field(default=4096, gt=0)
     llm_timeout_seconds: float = Field(default=60, gt=0, allow_inf_nan=False)
+    cv_excluded_domains: str = ""
+    chamba_soffice: str = ""
     database_path: Path = Path("data/jobs.db")
     blocklist_path: Path = Path("config/blocklist.yaml")
     companies_config_path: Path = Path("config/companies.yaml")

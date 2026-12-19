@@ -7,7 +7,7 @@
 \setlength{\headsep}{0pt}
 \pagestyle{empty}
 \setlength{\parindent}{0pt}
-\usepackage[hidelinks]{hyperref}
+\IfFileExists{hyperref.sty}{\usepackage[hidelinks]{hyperref}}{\newcommand{\href}[2]{\relax##2}}
 \ifdefined\XeTeXversion
 \font\body="Arial" at 9.2pt
 \font\boldface="Arial Bold" at 9.5pt
@@ -29,7 +29,7 @@
 {\heading {{p.personal.first_name}} {{p.personal.last_name}} }\par\vskip4pt
 {\boldface {{p.personal.headline}} }\par
 {{p.personal.location}} ({{p.preferences.timezone}}) | {{p.personal.email}}{% if p.personal.phone is defined and p.personal.phone %} | {{p.personal.phone}}{% endif %}\par
-{{p.links.github|href(p.links.github[8:])}} | {{p.links.linkedin|href(p.links.linkedin[8:])}} | {{p.links.portfolio|href(p.links.portfolio[8:])}}\par}
+{% for link in links %}{% if not loop.first %} | {% endif %}{{link|href(link[8:])}}{% endfor %}\par}
 \sectiontitle{Summary}
 {{p.summary}}\par
 \sectiontitle{Technical skills}

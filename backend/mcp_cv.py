@@ -18,7 +18,7 @@ from backend.pipeline.ats_documents import documents
 from backend.dynamic import fingerprint
 from backend.mcp_evaluations import Engine, ModelName, Token
 from backend.mcp_tools import JobId, lookup, reader, safe, settings
-from backend.pipeline import claims, ats4
+from backend.pipeline import claims, ats4, ats6
 from backend.pipeline.assessment import technologies
 from backend.pipeline.assistant_cv import coverage, launch_browser, render_pdf
 from backend.pipeline.ats_keywords import canonical, metrics, scan
@@ -44,7 +44,7 @@ class Draft(BaseModel):
     skills: list[str] = Field(min_length=1, max_length=35)
     bullets: list[Line] = Field(min_length=1, max_length=16)
     projects_first: bool = False
-    strategy: Literal["balanced", "specialist", "product", "systems", "projects"] = "balanced"
+    strategy: Literal["impact", "experience", "keywords", "balanced", "specialist", "product", "systems", "projects"] = "balanced"
 
 
 def _rationale_without_overrides(raw):
@@ -120,6 +120,7 @@ def get_cv_context(job_id: JobId, form: PublicForm | None = None) -> dict[str, A
         requirements=redact(requirements, sensitive_names(profile)),
         vocabulary=scan(job, analysis["requirements"], "", overrides=analysis.get("keyword_overrides"))["terms"],
         keyword_overrides=analysis.get("keyword_overrides") or {},
+        semantic_review=redact(ats6.discovery(job, analysis["requirements"], ats4.fact_index(profile)), sensitive_names(profile)),
         competencies=redact(ats4.inventory(profile, job), sensitive_names(profile)),
         review_terms=ats4.novel(job, analysis["requirements"]),
         optimization="Prueba hasta 5 variantes con preview_cv y evolve. Adapta los primeros tres logros a las tareas de la oferta. Para producto destaca entregas y resultados, para sistemas rendimiento y fiabilidad, para QA pruebas y condiciones. Usa solo hechos del mismo ID. Conserva las métricas y el alcance. Revisa las equivalencias y términos pendientes. Las analogías no prueban experiencia. Guarda solo la mejor versión válida con generate_cv.",
@@ -228,6 +229,18 @@ def build(job, profile, analysis, draft, weights=None, *, browser=None, full_che
         )
     except ValueError:
         raise LookupError("Usa habilidades exactas o alias verificados del perfil y sin duplicados.") from None
+    # Label already selected systems without claiming administration or distribution expertise.
+    if draft.language == "en" and any(
+        r["term"] == "operating systems" and r["kind"] == "mandatory"
+        for r in scan(job, analysis["requirements"], "", overrides=analysis.get("keyword_overrides"))["terms"]
+    ):
+        systems = [s for g in skill_groups for s in g.items if s.casefold() in {"linux", "windows", "macos", "freebsd"}]
+        if systems and not any(g.category.casefold() == "operating systems" for g in skill_groups):
+            for group in skill_groups:
+                group.items = [s for s in group.items if s not in systems]
+            skill_groups = [g for g in skill_groups if g.items] + [
+                skill_groups[0].model_copy(update={"category": "Operating systems", "items": systems})
+            ]
     cv.skills = skill_groups
     selected = {k: facts[k] for k in refs}
     selected.update({f"role:{g.id}": g.role for g in cv.experiences})
@@ -286,6 +299,7 @@ def build(job, profile, analysis, draft, weights=None, *, browser=None, full_che
     report["ats"].update(readers)
     ordered_blocks = cv.projects + cv.experiences if draft.projects_first else cv.experiences + cv.projects
     physical = {b.id: b.text for block in ordered_blocks for b in block.bullets}
+    report["project_bullets"] = [b.id for group in cv.projects for b in group.bullets]
     report["display_order"] = list(physical)
     ats4.analyze(report, draft, physical, facts, scoped_job, analysis["requirements"], fill_ratio=render_meta.get("fill_ratio"))
     report["ats"]["edits"] = list(edits)
@@ -293,6 +307,7 @@ def build(job, profile, analysis, draft, weights=None, *, browser=None, full_che
     report["ats"]["fingerprint"] = sha256(
         json.dumps([analysis["requirements"], profile.model_dump(), draft.model_dump(), weights, overrides, ats4.VERSION], sort_keys=True).encode()
     ).hexdigest()
+    report["ats"]["summary_words"] = len(draft.summary.split())
     report.update(strategy=draft.strategy, diagnosis=ats2.diagnose(report, analysis, draft, lines, weights))
     return pdf, report, lines, docx
 
@@ -310,6 +325,8 @@ def preview_cv(
         job, profile, analysis = context(db, job_id)
     if revision_token != revision(job, profile):
         raise LookupError("La vacante o el perfil cambió. Vuelve a pedir get_cv_context.")
+    with reader() as db:
+        learning = ats2.outcomes(db)["learning"] if evolve else []
     pool = list(drafts)
     names = sensitive_names(profile)
     overrides = analysis.get("keyword_overrides") or {}
@@ -386,8 +403,8 @@ def preview_cv(
                     variants.append(dict(index=idx, error=str(exc), parents=origins, base=best))
         if evolve and best is not None:
             base = draft_map[best]
-            improved = ats4.optimize_lines(base, profile, scoped_job, analysis["requirements"])
-            if improved != base:
+            optimized_base = ats4.optimize_lines(base, profile, scoped_job, analysis["requirements"])
+            for improved in ats6.variants(base, optimized_base, profile, scoped_job, analysis["requirements"], ats4.literal, ats4.MEASURE):
                 idx = len(variants)
                 try:
                     _, result, _, _ = build(job, profile, analysis, improved, weights, browser=browser, full_check=False)
@@ -400,16 +417,21 @@ def preview_cv(
                         best = idx
                 except LookupError as exc:
                     variants.append(dict(index=idx, error=str(exc)))
-        # Run full multi-reader check (DOCX, PDFMiner, Tika) on the winning variant only.
+        def final_rank(idx):
+            report = variants[idx]["report"]
+            prior = ats6.strategy_prior(learning,report["diagnosis"].get("version"))
+            return ats4.rank(report),prior.get(report["strategy"],0)
+
+        # Only fully validated variants can win. Fall back when a reader fails.
         if best is not None and best in draft_map:
             ranked_indices = sorted(
                 (i for i in draft_map if "report" in variants[i]),
-                key=lambda i: ats4.rank(variants[i]["report"]),
+                key=final_rank,
                 reverse=True,
             )
             verified_best = None
             verified_rank = None
-            for idx in ranked_indices[:2]:
+            for idx in ranked_indices:
                 try:
                     _, full_report, _, _ = build(job, profile, analysis, draft_map[idx], weights, browser=browser, full_check=True)
                     variants[idx]["report"] = public_report(full_report)
@@ -419,10 +441,10 @@ def preview_cv(
                         verified_best = idx
                     if full_report["ats"]["document_pass"]:
                         break
-                except LookupError:
+                except LookupError as exc:
+                    variants[idx]["validation_error"] = str(exc)
                     continue
-            if verified_best is not None:
-                best = verified_best
+            best = verified_best if verified_rank and verified_rank[0] else None
         return best, variants
 
     if use_shared_browser:
@@ -444,7 +466,7 @@ def preview_cv(
         job_id=job_id,
         best_index=best,
         variants=variants,
-        instructions="Usa optimized o draft de la variante ganadora si existen. Si no, usa el borrador original de best_index. No alteres cifras.",
+        instructions="Ninguna variante superó la revisión completa. Corrige los errores antes de generar." if best is None else "Usa optimized o draft de la variante ganadora si existen. Si no, usa el borrador original de best_index. No alteres cifras.",
     )
 
 
@@ -479,6 +501,7 @@ def refresh_report(db, job, profile, item, packet):
     for role in cv.experiences:
         if compact(role.role) not in body or compact(role.dates) not in body:
             role.bullets = []
+    item["project_bullets"] = [b.id for group in cv.projects for b in group.bullets if b.id in visible]
     index = {key: (value, visible.get(key)) for key, value in facts.items()}
     overrides = analysis.get("keyword_overrides") or {}
     scoped_job = dict(job, keyword_overrides=overrides)
@@ -493,7 +516,9 @@ def refresh_report(db, job, profile, item, packet):
     ats4.analyze(item, draft, physical, facts, scoped_job, analysis["requirements"])
     lines = [index[key] for key in keys]
     item["diagnosis"] = ats2.diagnose(item, analysis, draft, lines, item["diagnosis"]["weights"])
-    if item.get("screening", {}).get("source") != "public":
+    if item.get("screening", {}).get("source") == "public":
+        item["screening"]["flags"] = ats2.screening_flags(job.get("description"))
+    else:
         item["screening"] = ats2.screening(db, dict(job), analysis)
 
 
@@ -550,7 +575,7 @@ def get_cv_report(job_id: JobId) -> dict[str, Any]:
 
 def public_report(report):
     return redact(
-        {k: v for k, v in report.items() if k not in ("skills", "bullet_ids", "headline", "achievements")},
+        {k: v for k, v in report.items() if k not in ("skills", "bullet_ids", "headline", "achievements", "project_bullets")},
         sensitive_names(load_profile()),
     )
 
@@ -572,7 +597,7 @@ def generate_cv(
         raise LookupError("La vacante o el perfil cambió. Vuelve a pedir get_cv_context.")
     pdf, report, lines, docx = build(job, profile, analysis, draft, weights)
     if not report["ats"]["document_pass"]:
-        raise LookupError("Revisa la extracción y el orden de PDF y Word antes de guardar.")
+        raise LookupError(report["ats"].get("next_step") or "Revisa la extracción y el orden de PDF y Word antes de guardar.")
     with reader() as db:
         report.update(engine=engine, model=model, screening=ats2.screening(db, job, analysis, form))
     packet = redact(

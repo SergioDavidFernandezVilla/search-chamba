@@ -22,6 +22,7 @@ type Report = ATSVersion & {
       total: number
       terms: { term: string; kind: string; hit: string[]; equivalent: boolean; locations?: string[] }[]
       conceptual?: number
+      unsupported?: string[]
       supported_total?: number
       supported_found?: number
       supported_concepts?: number
@@ -44,6 +45,7 @@ type Report = ATSVersion & {
     achievements: number
     goal: number
     keyword_target: boolean
+    supported_target?: boolean
   }
   version: number
   created_at: string
@@ -482,6 +484,13 @@ function KeywordReport({
                 %.
               </p>
             )}
+            {m.supported_target != null && !k.low_confidence && (
+              <p>
+                Meta global {m.keyword_target ? 'alcanzada' : 'pendiente'} · Meta sobre logros respaldados{' '}
+                {m.supported_target ? 'alcanzada' : 'pendiente'}
+              </p>
+            )}
+            {!!k.unsupported?.length && <p>Sin respaldo directo en logros · {k.unsupported.join(', ')}</p>}
             {!!k.review?.length && <p>Confirma la prioridad de {k.review.join(', ')}.</p>}
             {!!k.novel?.length && <p>Posibles siglas y herramientas por clasificar · {k.novel.join(', ')}</p>}
             {!!k.reformulate?.length && <p>Revisa la denominación de {k.reformulate.join(', ')}.</p>}
@@ -492,7 +501,7 @@ function KeywordReport({
                 {m.title_match.missing.length > 0 ? ' · Faltan: ' + m.title_match.missing.join(', ') : ''}
               </p>
             )}
-            {!!stuffing.length && <p>Repetición alta (≥6 veces) · {stuffing.join(', ')}</p>}
+            {!!stuffing.length && <p>Repetición concentrada · {stuffing.join(', ')}</p>}
             {typeof m.fill_ratio === 'number' && m.fill_ratio < 0.7 && (
               <p>Aviso de densidad · El CV ocupa {Math.round(m.fill_ratio * 100)}% de la página.</p>
             )}
