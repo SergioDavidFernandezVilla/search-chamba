@@ -66,14 +66,14 @@ def field_sample(db, root, size=240):
         WHERE j.match_score IS NOT NULL AND j.duplicate_of IS NULL
         ORDER BY j.content_hash,j.id""")
     pool = []
-    for key, digest, title, location, description, score, ats in rows:
+    for key, digest, title, location, description, match_score, ats in rows:
         if digest in excluded:
             continue
         excluded.add(digest)
         pool.append(
             (
-                (ats, score // 10),
-                (dict(id=key, content_hash=digest, title=title, location=location, description=description, ats=ats), score),
+                (ats, match_score // 10),
+                (dict(id=key, content_hash=digest, title=title, location=location, description=description, ats=ats), match_score),
             )
         )
     selected = stratified(pool, size)
@@ -83,7 +83,7 @@ def field_sample(db, root, size=240):
     target.mkdir(exist_ok=False, parents=True)
     dump(target / "cases.json", [row for row, _ in selected])
     dump(
-        target / "historical.json", dict(provider="unknown", model="historical", scores={str(row["id"]): score for row, score in selected})
+        target / "historical.json", dict(provider="unknown", model="historical", scores={str(row["id"]): value for row, value in selected})
     )
     dump(target / "labels.json", {})
     return len(selected)

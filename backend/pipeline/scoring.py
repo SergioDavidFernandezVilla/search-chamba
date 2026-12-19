@@ -10,7 +10,8 @@ from backend.history import VERSION
 from backend.settings import PLACEHOLDER, request_settings
 
 from .assessment import SEP, TECH, Requirement, assessment, audit
-from .ghost_filter import clean, reject
+from .ghost_filter import clean
+from .ghost_filter import reject as reject
 from .privacy import outbound
 
 

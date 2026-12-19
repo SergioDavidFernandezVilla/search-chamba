@@ -3,14 +3,15 @@ import json
 import sqlite3
 from contextlib import asynccontextmanager, closing
 from datetime import datetime
+from typing import Any
 
 from fastapi import HTTPException
 
 from backend.api_dependencies import connect
 
-state = dict(running=False, browser=None, logs=[], error=None)
-tasks = set()
-journal = None
+state: dict[str, Any] = dict(running=False, browser=None, logs=[], error=None)
+tasks: set[asyncio.Task[Any]] = set()
+journal: sqlite3.Connection | None = None
 
 
 @asynccontextmanager

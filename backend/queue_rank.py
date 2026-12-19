@@ -4,12 +4,13 @@ import json
 from collections import OrderedDict
 from hashlib import sha256
 from threading import Lock
+from typing import Any
 
 from backend.history import VERSION
 from backend.pipeline.assessment import age_bonus, base_score, priority
 from backend.settings import settings
 
-_cache = OrderedDict()
+_cache: OrderedDict[Any, Any] = OrderedDict()
 _lock = Lock()
 _LIMIT = 65536
 

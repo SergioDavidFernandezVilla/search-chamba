@@ -3,7 +3,6 @@ import asyncio
 import hashlib
 import sqlite3
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
 import httpx
 import yaml
@@ -11,14 +10,15 @@ from pydantic import TypeAdapter
 
 from backend import vacancies
 from backend.ats import Board, Poller, canonical_url
-from backend.settings import ROOT, settings
+from backend.settings import settings
 
 
-def database(path=settings.database_path):
+def database(path=None):
     from backend.migrations import migrate
 
-    path.parent.mkdir(exist_ok=True, parents=True)
-    db = sqlite3.connect(path, timeout=15)
+    target = settings.database_path if path is None else path
+    target.parent.mkdir(exist_ok=True, parents=True)
+    db = sqlite3.connect(target, timeout=15)
     try:
         migrate(db)
         return db

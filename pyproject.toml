@@ -12,8 +12,8 @@ line-length = 140
 extend-exclude = [".venv", ".venv-linux", "node_modules", ".next", "out"]
 
 [tool.ruff.lint]
-# Catch syntax errors, undefined names, invalid print/format strings, and broken asserts
-select = ["E9", "F63", "F7", "F82", "I"]
+# Catch syntax/runtime issues, unused or unsorted imports, and obvious bugs
+select = ["E7", "E9", "F", "I", "W6", "B007"]
 
 [tool.coverage.run]
 source = ["backend"]
@@ -23,3 +23,11 @@ omit = ["tests/*"]
 [tool.coverage.report]
 show_missing = true
 skip_empty = true
+
+[tool.mypy]
+python_version = "3.12"
+namespace_packages = true
+explicit_package_bases = true
+ignore_missing_imports = true
+warn_unused_ignores = true
+warn_redundant_casts = true

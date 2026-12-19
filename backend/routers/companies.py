@@ -6,6 +6,7 @@ from pydantic import TypeAdapter
 
 from backend.api_dependencies import connect
 from backend.api_runtime import state
+from backend.api_schemas import BlockedCompany
 from backend.ats import Board
 from backend.job_queries import detail
 from backend.pipeline import ghost_filter as ghost
@@ -20,7 +21,7 @@ def companies():
     return TypeAdapter(list[Board]).validate_python(yaml.safe_load(cfg.companies_config_path.read_text(encoding="utf8")))
 
 
-@router.put("/companies")
+@router.put("/companies", response_model=list[Board], response_model_exclude_none=True)
 async def change(board: Board):
     if ghost.blocked(board.model_dump()):
         raise HTTPException(409, "Empresa bloqueada")
@@ -45,7 +46,7 @@ async def change(board: Board):
     return [b.model_dump(exclude_none=True) for b in boards]
 
 
-@router.post("/jobs/{id}/block")
+@router.post("/jobs/{id}/block", response_model=BlockedCompany)
 async def block(id: int):
     if state["running"] or state["browser"]:
         raise HTTPException(409, "Espera a que termine la tarea")

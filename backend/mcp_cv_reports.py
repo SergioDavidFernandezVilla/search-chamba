@@ -1,0 +1,154 @@
+"""Revision hashing, report projection, and redacted report retrieval for MCP CVs."""
+
+import json
+import sqlite3
+from hashlib import sha256
+from io import BytesIO
+from types import SimpleNamespace
+
+from pypdf import PdfReader
+
+from backend import ats_diagnostics as ats2
+from backend import history, identities
+from backend.pipeline import ats4
+from backend.pipeline.assistant_cv import coverage
+from backend.pipeline.ats_inventory import fact_index
+from backend.pipeline.ats_keywords import metrics
+from backend.pipeline.cv_quality import compact
+from backend.pipeline.privacy import redact, sensitive_names
+from backend.profile import load_profile
+
+
+def _rationale_without_overrides(raw):
+    try:
+        data = json.loads(raw or "{}")
+        if isinstance(data, dict) and ("keyword_overrides" in data or "cv_report" in data):
+            data = {k: v for k, v in data.items() if k not in ("keyword_overrides", "cv_report")}
+            return json.dumps(data, sort_keys=True)
+    except ValueError:
+        pass
+    return raw
+
+
+def _overrides_hash(overrides):
+    return sha256(json.dumps(overrides or {}, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def _resolve_email(db, job_id, profile):
+    try:
+        profile.personal["email"] = identities.resolve(db, job_id, profile.personal["email"])["cv"]
+    except sqlite3.OperationalError:
+        pass
+    return profile
+
+
+def revision(job, profile):
+    # Include contact fields and links too, without sending them to the assistant.
+    # Exclude keyword_overrides so classifying review terms recalculates metrics without staling saved PDFs.
+    value = [
+        profile.model_dump(),
+        job["id"],
+        job["content_hash"],
+        job["title"],
+        job["description"],
+        job["location"],
+        job["status"],
+        _rationale_without_overrides(job["llm_rationale_json"]),
+    ]
+    return sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def refresh_report(db, job, profile, item, packet):
+    """Project a new diagnosis over the immutable PDF. Keep the original report and peer review."""
+    if item["stale"] or not packet or "diagnosis" not in item:
+        return
+    data = json.loads(packet)
+    analysis = json.loads(job["llm_rationale_json"])
+    facts = fact_index(profile)
+    keys = item["bullet_ids"]
+    if len(keys) != len(data["achievements"]) or not set(keys) <= facts.keys():
+        return
+    pdf = history.version_pdf(db, job["id"], item["version"])
+    text = "\n".join(page.extract_text() or "" for page in PdfReader(BytesIO(pdf)).pages)
+    body = compact(text)
+    visible = dict(zip(keys, data["achievements"], strict=True))
+    if not all(compact(line) and compact(line) in body for line in visible.values()):
+        return
+    cv = profile.model_copy(deep=True)
+    for group in cv.skills:
+        group.items = [t for t in group.items if t in item["skills"] and compact(t) in body]
+    if compact(cv.education) not in body:
+        cv.education = ""
+    cv.languages = {k: v for k, v in cv.languages.items() if compact(k + v) in body}
+    for role in cv.experiences:
+        if compact(role.role) not in body or compact(role.dates) not in body:
+            role.bullets = []
+    item["project_bullets"] = [b.id for group in cv.projects for b in group.bullets if b.id in visible]
+    index = {key: (value, visible.get(key)) for key, value in facts.items()}
+    overrides = analysis.get("keyword_overrides") or {}
+    scoped_job = dict(job, keyword_overrides=overrides)
+    result = coverage(scoped_job, analysis["requirements"], index, profile, cv)
+    item["saved_percent"] = item["percent"]
+    item.update(result)
+    measured = metrics(scoped_job, analysis["requirements"], text, item["ats"]["checked_fields"], keys, facts, result, overrides=overrides)
+    measured.pop("readability")
+    item["ats"].update(measured)
+    draft = SimpleNamespace(headline=item["headline"], summary=data["summary"], skills=item["skills"])
+    physical = dict(sorted(visible.items(), key=lambda pair: body.index(compact(pair[1]))))
+    ats4.analyze(item, draft, physical, facts, scoped_job, analysis["requirements"])
+    lines = [index[key] for key in keys]
+    item["diagnosis"] = ats2.diagnose(item, analysis, draft, lines, item["diagnosis"]["weights"])
+    if item.get("screening", {}).get("source") == "public":
+        item["screening"]["flags"] = ats2.screening_flags(job.get("description"))
+    else:
+        item["screening"] = ats2.screening(db, dict(job), analysis)
+
+
+def reports(db, job_id):
+    job = db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+    if not job:
+        raise LookupError("Vacante inexistente.")
+    rows = db.execute(
+        """SELECT v.id,v.created_at,r.revision,r.report,d.packet,d.reviewer,d.critique,o.format FROM cv_versions v
+        JOIN tailored_cv_reports r ON r.version_id=v.id LEFT JOIN ats_documents d ON d.version_id=v.id
+        LEFT JOIN ats_outcomes o ON o.version_id=v.id WHERE v.job_id=? ORDER BY v.id DESC""",
+        (job_id,),
+    ).fetchall()
+    if not rows:
+        return []
+    try:
+        profile = _resolve_email(db, job_id, load_profile())
+        current = revision(job, profile)
+    except (OSError, ValueError):
+        current = None
+    results = [
+        dict(
+            **json.loads(r["report"]),
+            version=r["id"],
+            created_at=r["created_at"],
+            stale=r["revision"] != current,
+            reviewer=r["reviewer"],
+            review=json.loads(r["critique"] or "null"),
+            sent_format=r["format"],
+            achievements=(json.loads(r["packet"] or "{}").get("achievements") if r["packet"] else None),
+        )
+        for r in rows
+    ]
+    if current is not None:
+        analysis_overrides = (json.loads(job["llm_rationale_json"] or "{}")).get("keyword_overrides") or {}
+        want_hash = _overrides_hash(analysis_overrides)
+        for item, row in zip(results, rows, strict=True):
+            ats = item.get("ats") or {}
+            if item.get("semantic_version") != ats4.VERSION or ats.get("overrides_hash") != want_hash:
+                refresh_report(db, job, profile, item, row["packet"])
+                if "ats" in item and isinstance(item["ats"], dict):
+                    item["ats"]["overrides_hash"] = want_hash
+                    item["keyword_overrides"] = analysis_overrides
+    return results
+
+
+def public_report(report):
+    return redact(
+        {k: v for k, v in report.items() if k not in ("skills", "bullet_ids", "headline", "achievements", "project_bullets")},
+        sensitive_names(load_profile()),
+    )

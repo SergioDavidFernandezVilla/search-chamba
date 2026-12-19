@@ -4,7 +4,8 @@ import re
 from collections import Counter
 
 from . import taxonomy
-from .assessment import ALIASES, SEP, TECH, alternatives, versionless
+from .assessment import ALIASES as ALIASES
+from .assessment import SEP, TECH, alternatives, versionless
 from .ats3 import DOMAIN_RX, positive
 from .ghost_filter import blocks, clean
 from .semantics import normalize

@@ -7,7 +7,7 @@ from jinja2 import Environment, StrictUndefined
 from markupsafe import Markup
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from backend.settings import ROOT, settings
+from backend.settings import settings
 
 
 class Model(BaseModel):

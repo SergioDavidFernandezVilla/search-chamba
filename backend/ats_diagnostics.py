@@ -217,7 +217,7 @@ def diagnose(report, analysis, draft, lines, weights=None):
     report["not_applicable"] = analysis.get("not_applicable", [])
     rubric = dict(DEFAULT)
     if weights:
-        if set(weights) != set(DEFAULT) or sum(weights.values()) != 100 or any(type(v) != int or v < 1 for v in weights.values()):
+        if set(weights) != set(DEFAULT) or sum(weights.values()) != 100 or any(type(v) is not int or v < 1 for v in weights.values()):
             raise LookupError("Los ocho pesos deben ser enteros positivos y sumar 100.")
         rubric.update(weights)
     kw = ats["keywords"]
@@ -401,7 +401,9 @@ def outcomes(db):
     for (dimension, label, version), flags in samples.items():
         if dimension not in {"Estrategia", "Formato", "Resumen", "Vocabulario", "Ubicación de evidencia", "Proveedor"}:
             continue
-        other = [x for (d, l, v), items in samples.items() if d == dimension and v == version and l != label for x in items]
+        other = [
+            x for (d, other_label, v), items in samples.items() if d == dimension and v == version and other_label != label for x in items
+        ]
         if min(len(flags), len(other)) < MIN_GROUP:
             continue
         current = interval(sum(flags), len(flags))

@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 try:
-    import mcp
+    import mcp  # noqa: F401
 except ModuleNotFoundError:
     raise unittest.SkipTest("Instala requirements-mcp.txt")
 

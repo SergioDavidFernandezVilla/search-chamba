@@ -36,6 +36,14 @@ def sensitive_names(profile):
     return re.compile(r"(?<!\w)(?:" + "|".join(sorted(terms, key=len, reverse=True)) + r")(?!\w)", re.I) if terms else None
 
 
+_TECH_TERMS = frozenset({"asp.net", "draw.io", "fly.io", "socket.io"})
+
+
+def _redact_match(match):
+    token = match.group(0)
+    return token if token.casefold() in _TECH_TERMS else "[omitido]"
+
+
 def redact(value, names=None):
     if isinstance(value, dict):
         return {k: redact(v, names) for k, v in value.items()}
@@ -46,7 +54,7 @@ def redact(value, names=None):
     value = re.sub(
         r"(?i)https?://\S+|www\.\S+|[\w.+-]+@[\w.-]+\.[\w-]+|(?<!\w)\+?\d[\d ().-]{8,}\d(?!\w)"
         r"|\b(?:[\w-]+\.)+(?:com|org|net|io|dev|me|mx|app|ai|co|tech)\b(?:/\S*)?",
-        "[omitido]",
+        _redact_match,
         value,
     )
     return names.sub("[omitido]", value) if names else value

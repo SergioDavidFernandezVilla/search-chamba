@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 # Compatibility imports for scripts/batch_b.py and API consumers.
 from backend.api_dependencies import connect as connect
 from backend.api_runtime import lifespan
-from backend.pipeline import ghost_filter as ghost
+from backend.pipeline import ghost_filter as ghost  # noqa: F401
 from backend.poll import seed as seed
 from backend.profile import load_profile as load_profile
 from backend.routers import analytics, answers, applications, autofill, companies, jobs, networking, review, system
@@ -27,7 +27,9 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1
 
 @app.middleware("http")
 async def local(req: Request, call_next):
-    if req.method in ("POST", "PUT") and (req.headers.get("x-chamba") != "1" or req.headers.get("origin") not in [None, *origins]):
+    if req.method not in ("GET", "HEAD", "OPTIONS") and (
+        req.headers.get("x-chamba") != "1" or req.headers.get("origin") not in [None, *origins]
+    ):
         return JSONResponse({"detail": "Origen no permitido"}, 403)
     response = await call_next(req)
     response.headers["Cache-Control"] = "no-store"

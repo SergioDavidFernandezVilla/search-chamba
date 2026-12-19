@@ -1,13 +1,12 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
-from xml.etree import ElementTree
 
 from backend.pipeline.geo_prefilter import target
 from backend.preferences import country
 from backend.settings import settings
 
-from . import Job
+from . import Job, parse_rss
 
 CATEGORIES = ("programming", "machine-learning-ai", "data-science-analytics", "sysadmin-devops-qa")
 
@@ -28,7 +27,7 @@ async def read(p, name):
     if name == "wwr":
         for route in ("categories/remote-programming-jobs", "categories/remote-devops-sysadmin-jobs", "remote-jobs"):
             xml = await p.get(f"https://weworkremotely.com/{route}.rss", rss=True)
-            for item in ElementTree.fromstring(xml).findall(".//item"):
+            for item in parse_rss(xml).findall(".//item"):
                 company, sep, title = item.findtext("title", "").partition(":")
                 if sep:
                     yield (
