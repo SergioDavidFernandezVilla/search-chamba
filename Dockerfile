@@ -3,7 +3,7 @@
 # -----------------------------------------------------------------------------
 # Target 1: FastAPI + LaTeX Backend (api)
 # -----------------------------------------------------------------------------
-FROM python:3.13-slim AS api
+FROM python:3.15-slim AS api
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
@@ -29,7 +29,7 @@ CMD ["python", "-m", "uvicorn", "backend.api:app", "--host", "0.0.0.0", "--port"
 # -----------------------------------------------------------------------------
 # Target 2: Next.js Local Workspace UI (web)
 # -----------------------------------------------------------------------------
-FROM node:24-bookworm-slim AS web-build
+FROM node:25-bookworm-slim AS web-build
 WORKDIR /web
 ENV NEXT_TELEMETRY_DISABLED=1
 ARG NEXT_PUBLIC_API_URL=http://127.0.0.1:8000
@@ -42,7 +42,7 @@ COPY web/app ./app
 COPY web/tsconfig.json web/next.config.mjs web/postcss.config.mjs web/next-env.d.ts ./
 RUN npm run build && npm prune --omit=dev --ignore-scripts
 
-FROM node:24-bookworm-slim AS web
+FROM node:25-bookworm-slim AS web
 WORKDIR /web
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1
