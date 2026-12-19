@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api, request } from './api'
 
 type Bullet = {
@@ -88,20 +88,23 @@ export default function ProfileEditor({
     [target, choose] = useState('')
   const [github, found] = useState<{ name: string; url: string; description: string; language: string }>()
   const dirty = JSON.stringify(data?.profile) !== JSON.stringify(draft)
-  function reset(s: Snapshot) {
-    set(s)
-    edit(s.profile)
-    if (
-      initialRepo &&
-      s.profile.projects.some((g) => g.url?.toLowerCase().endsWith('/' + initialRepo.toLowerCase()))
-    )
-      show(3)
-  }
+  const reset = useCallback(
+    (s: Snapshot) => {
+      set(s)
+      edit(s.profile)
+      if (
+        initialRepo &&
+        s.profile.projects.some((g) => g.url?.toLowerCase().endsWith('/' + initialRepo.toLowerCase()))
+      )
+        show(3)
+    },
+    [initialRepo],
+  )
   useEffect(() => {
     request('/profile/view', 'POST')
       .then(reset)
       .catch((e) => fail(e.message))
-  }, [])
+  }, [reset])
   useEffect(() => {
     if (!dirty) return
     function warn(e: BeforeUnloadEvent) {

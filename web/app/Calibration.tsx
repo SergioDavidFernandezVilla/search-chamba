@@ -162,7 +162,7 @@ export default function Calibration({
   })
   function exportReport() {
     if (!data) return
-    const { case: posting, ...summary } = data
+    const { case: _posting, ...summary } = data
     const url = URL.createObjectURL(
       new Blob([JSON.stringify({ name, generated: new Date().toISOString(), ...summary }, null, 2)], {
         type: 'application/json',

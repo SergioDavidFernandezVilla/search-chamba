@@ -1,10 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Job } from './jobTypes'
 import { request } from './api'
 
 export function useScreenJobs(screen: string, report: (e: unknown) => void) {
   const [result, setResult] = useState<{ screen: string; items: Job[] }>()
-  const [revision, reload] = useState(0)
+  const [revision, setRevision] = useState(0)
+  const reportRef = useRef(report)
+  useEffect(() => {
+    reportRef.current = report
+  })
   useEffect(() => {
     if (!['today', 'network', 'skills'].includes(screen)) return
     let current: AbortController | undefined
@@ -16,7 +20,7 @@ export function useScreenJobs(screen: string, report: (e: unknown) => void) {
         const items = await request<Job[]>('/jobs?view=' + screen, 'GET', undefined, controller.signal)
         if (!controller.signal.aborted) setResult({ screen, items })
       } catch (e) {
-        if (!controller.signal.aborted) report(e)
+        if (!controller.signal.aborted) reportRef.current(e)
       }
     }
     void renew()
@@ -28,9 +32,10 @@ export function useScreenJobs(screen: string, report: (e: unknown) => void) {
       document.removeEventListener('visibilitychange', renew)
     }
   }, [screen, revision])
+  const reloadJobs = useCallback(() => setRevision((n) => n + 1), [])
   return {
     jobs: result?.screen === screen ? result.items : null,
     revision,
-    reloadJobs: () => reload((n) => n + 1),
+    reloadJobs,
   }
 }

@@ -1,5 +1,5 @@
 import { MailIdentities } from './MailIdentities'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, request } from './api'
 import { agenda, localDay } from './agenda'
 import { summarize, type Application } from './metrics'
@@ -26,8 +26,11 @@ export function MailPanel({
   const [mailAlerts, configure] = useState('all')
   const [alerts, notify] = useState(false)
   const running = useRef(false)
-  const pending = agenda(apps, now).filter((i) => ['suggested', 'late', 'today', 'undated'].includes(i.group))
-  const mails = inbox?.pending || []
+  const pending = useMemo(
+    () => agenda(apps, now).filter((i) => ['suggested', 'late', 'today', 'undated'].includes(i.group)),
+    [apps, now],
+  )
+  const mails = useMemo(() => inbox?.pending || [], [inbox])
   useEffect(() => {
     let live = true
     request('/mail')
@@ -77,8 +80,8 @@ export function MailPanel({
     } catch {
       fail('El navegador no admite avisos de escritorio. Los avisos locales siguen disponibles.')
     }
-  }, [alerts, inbox, apps, now, mailAlerts])
-  async function action(task: () => Promise<void>) {
+  }, [alerts, inbox, mails, mailAlerts, now, pending])
+  const action = useCallback(async (task: () => Promise<void>) => {
     if (running.current) return
     running.current = true
     lock(true)
@@ -93,27 +96,30 @@ export function MailPanel({
       running.current = false
       lock(false)
     }
-  }
-  function sync(account = '') {
-    action(async () => {
-      const r = await request('/mail/sync?account=' + encodeURIComponent(account), 'POST')
-      tell(
-        'Mensajes revisados · ' +
-          r.checked +
-          ' · Avisos nuevos · ' +
-          r.added +
-          (r.failed ? ' · Cuentas con errores · ' + r.failed : '') +
-          (r.limited ? ' · Hay más mensajes por revisar.' : ''),
-      )
-    })
-  }
+  }, [])
+  const sync = useCallback(
+    (account = '') => {
+      action(async () => {
+        const r = await request('/mail/sync?account=' + encodeURIComponent(account), 'POST')
+        tell(
+          'Mensajes revisados · ' +
+            r.checked +
+            ' · Avisos nuevos · ' +
+            r.added +
+            (r.failed ? ' · Cuentas con errores · ' + r.failed : '') +
+            (r.limited ? ' · Hay más mensajes por revisar.' : ''),
+        )
+      })
+    },
+    [action],
+  )
   useEffect(() => {
     if (!auto || !inbox?.configured) return
     const timer = setInterval(() => {
       if (!document.hidden) sync()
     }, 900000)
     return () => clearInterval(timer)
-  }, [auto, inbox?.configured])
+  }, [auto, inbox?.configured, sync])
   async function permission() {
     const enabled =
       !alerts && 'Notification' in window && (await Notification.requestPermission()) === 'granted'
@@ -245,16 +251,17 @@ export function CompareCV({ apps }: { apps: Application[] }) {
   return (
     <details className="followup">
       <summary>Comparar dos CV enviados · {keys.length} versiones</summary>
-      {keys.length < 2 ? (
+      {!a || !b ? (
         <p>Se necesitan dos versiones con PDF archivado o selección de logros registrada.</p>
       ) : (
         <>
           <div className="cv-pair">
             {[a, b].map((key, i) => {
+              const counterpart = i ? a : b
               const rows = versions.get(key)!,
                 first = rows[0],
                 stats = summarize(rows)
-              const other = versions.get(i ? a : b)![0]
+              const other = versions.get(counterpart)![0]
               const unique = (first.cv_bullets || []).filter((id) => !other.cv_bullets?.includes(id))
               return (
                 <article key={i}>
