@@ -34,6 +34,20 @@ class CVTests(unittest.TestCase):
         self.text=("test@example.org example.org/github example.org/linkedin example.org/portfolio "
                    "Summary Technical skills Python Go Experience "+self.a.text+" "+self.b.text+" Education")
 
+    def test_excluded_cv_domains(self):
+        from backend.pipeline.assistant_cv import link_items
+        from backend.pipeline.cv_quality import excluded_link
+        from backend.profile import render
+        from backend import settings as config
+        self.cv.links["portfolio"] = "https://www.studio.example/path"
+        with patch.object(config, "settings", Obj(cv_excluded_domains="studio.example")):
+            self.assertTrue(excluded_link("https://STUDIO.EXAMPLE"))
+            self.assertFalse(excluded_link("https://notstudio.example"))
+            self.assertEqual(len(link_items(self.cv)), 2)
+            self.assertNotIn("studio.example", render(self.cv))
+            self.assertFalse(inspect_text(self.text.replace("example.org/portfolio", ""), self.cv, self.req)["errors"])
+        self.assertEqual(self.cv.links["portfolio"], "https://www.studio.example/path")
+
     def test_restore_and_protect(self):
         selected=self.cv.model_copy(deep=True)
         selected.experiences[0].bullets.pop(0)

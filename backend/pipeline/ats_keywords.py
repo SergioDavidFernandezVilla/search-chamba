@@ -3,8 +3,8 @@
 from collections import Counter
 import re
 from . import taxonomy
-from .assessment import GROUP, SEP, ALIASES, alternatives, versionless
-from .ats3 import DOMAIN_RX
+from .assessment import TECH, SEP, ALIASES, alternatives, versionless
+from .ats3 import DOMAIN_RX, positive
 from .semantics import normalize
 from .ghost_filter import clean, blocks
 
@@ -19,6 +19,8 @@ OTHER = re.compile(
 )
 COMPOUND = taxonomy.compound_slashes()
 CONJUNCTIVE = taxonomy.conjunctive_slashes()
+KEYWORD_TECH = rf"(?:{TECH}|c(?![+#])|r|spring)"
+GROUP = re.compile(rf"(?<!\w){KEYWORD_TECH}(?:{SEP}{KEYWORD_TECH})*(?!\w)", re.I)
 STUFFING_EXEMPT = frozenset({"api", "apis", "data", "sql", "web", "software", "systems", "testing", "cloud", "code"})
 
 
@@ -72,6 +74,15 @@ def segment_blocks(raw_description):
 
 
 def clauses(value, default):
+    # Preserve the parent requirement around local qualifications.
+    value = re.sub(r"\(([^()]*\b(?:preferred|optional|a plus|deseable|not required)\b[^()]*)\)", r"; \1; ", value)
+    value = re.sub(r"\b(preferred|deseable):\s+", r"\1; ", value)
+    # Separate explicit changes in priority without splitting "Python or Go".
+    value = re.sub(
+        r"\s+(?:and|y|with|con)\s+(?=(?:(?:\S+ ){1,3}(?:is |es )?(?:optional|preferred|not required|opcional|obligatorio|required)\b|(?:optional|preferred|bonus|must have|se requiere)\b))",
+        "; ",
+        value,
+    )
     for part in re.split(
         r"(?<=[.!?;])\s+|[•●]|\n+|\s+(?:but|pero|whereas)\s+|,\s+(?=(?:\S+ ){1,3}(?:is |es )?(?:optional|preferred|not required|opcional)\b)|,\s+(?=(?:optional|preferred|nice.to.have|bonus)\b)",
         value,
@@ -106,20 +117,71 @@ def _split_term(term):
     return [tuple(sorted(set(p.strip() for p in re.split(SEP, term) if p.strip())))]
 
 
+def contextual(text):
+    text = re.sub(r"(?i)\b(?:series [cr]|[cr]&d|[cr]-suite|drive [cr]:|[cr] level|spring break)\b", " ", text)
+    # A period inside a technology is not the end of a negation.
+    text = re.sub(r"(?<=\w)\.(?=[a-zA-Z])|(?i:\.(?=net\b))", "\ue000", text)
+    # Keep clause boundaries until negations have been removed.
+    text = re.sub(r"(?i)\b(?:but|pero|however|aunque)\b", ";", text)
+    text = re.sub(r"(?i)\b(?:not only|no solo)\b", " ", text)
+    text = re.sub(
+        r"(?i)\b(?:spring (?:of |semester|season|20\d\d)|(?:vitamin|grade|plan) [cr]|[cr] (?:level|grade)|go (?:on|into|home|forward)|react (?:with|against)|rest assured)\b",
+        " ",
+        text,
+    )
+    return normalized(positive(text).replace("\ue000", "."))
+
+
+EXAMPLE = re.compile(
+    r"\b(?:e\.g\.|i\.e\.|such as\b|for example\b|por ejemplo\b|ej(?:emplo)?[.:]|"
+    r"languages? like\b|tools? like\b|technologies like\b|tecnologias como\b|lenguajes como\b)"
+)
+SUBSTITUTE = re.compile(
+    r"\b(?:or (?:a |an )?(?:similar|equivalent|comparable|another|other)|o (?:similar|equivalente|otr[oa]s?)|u otr[oa]s?)\b"
+)
+STACK_CONTEXT = re.compile(
+    r"\b(?:our (?:tech )?stack|ours is mostly|team (?:mainly |primarily )?(?:uses|works with)|we (?:primarily |mostly )?use)\b"
+)
+
+
+def priority_at(value, start, end, kind):
+    """Scope examples to the current phrase. Preserve explicitly grouped OR requirements."""
+    if kind != "mandatory":
+        return kind
+    left = value[:start].rsplit(")", 1)[-1]
+    right = value[end:].split(")", 1)[0]
+    if re.search(r"\b(?:isn.t|is not|isnt|aren.t|are not)\s+required\b", right):
+        return "preferred"
+    if re.search(r"\bor (?:strong )?(?:skills? in |experience with )?(?:another|a different)\b", value):
+        return "alternative"
+    if re.match(r"\s*,?\s+(?:or|o)\s+", right) or re.search(r"\b(?:or|o)\s+(?:(?:a|an|un|una)\s+\w+\s+)?$", left):
+        return "alternative"
+    if STACK_CONTEXT.search(left):
+        return "preferred"
+    if EXAMPLE.search(left) or SUBSTITUTE.search(right[:70].split(", and ")[0]):
+        return "alternative"
+    if re.match(r"\s*/[a-z][\w.-]+", right) and not GROUP.match(right.lstrip()[1:]):
+        return "alternative"
+    return kind
+
+
 def vocabulary(job, requirements, overrides=None):
     groups = {}
     other = set()
     sources = [normalized(clean(job.get(k))) for k in ("title", "description", "location")]
 
     def collect(value, kind):
-        value = alternatives(value)
+        value = alternatives(contextual(value))
+        if re.search(r"\bnode\b(?!\.?js)", value) and re.search(r"programming languages?|javascript|typescript|backend frameworks?", value):
+            value = re.sub(r"\bnode\b(?!\.?js)", "node.js", value)
         for pattern in (GROUP, PHRASE):
             for m in pattern.finditer(value):
                 for options in _split_term(m.group()):
                     if not options:
                         continue
-                    if options not in groups or kind == "mandatory":
-                        groups[options] = kind
+                    local = priority_at(value, m.start(), m.end(), kind)
+                    if options not in groups or local == "mandatory" or groups[options] == "review":
+                        groups[options] = local
         for domain_name, pattern in DOMAIN_RX.items():
             for _ in pattern.finditer(value):
                 key = (domain_name.casefold(),)
@@ -128,10 +190,17 @@ def vocabulary(job, requirements, overrides=None):
                 break
 
     collect(sources[0], "mandatory")
+    # A technical title is a signal. A quoted qualifier can refine its priority.
+    title_terms = set(groups)
+    quoted = set()
     for r in requirements:
         quote = normalized(r.get("quote") or "")
         if r["kind"] == "contract" or not quote or not any(quote in s for s in sources):
             continue
+        for key in title_terms - quoted:
+            if any(re.search(r"(?<!\w)" + re.escape(t) + r"(?!\w)", quote) for t in key):
+                groups.pop(key, None)
+                quoted.add(key)
         for part, kind in clauses(quote, r["kind"]):
             if kind == "excluded":
                 continue
@@ -144,7 +213,8 @@ def vocabulary(job, requirements, overrides=None):
             for word in r.get("keywords", []):
                 term = normalized(word)
                 if term and term in part and not any(canonical(term) == canonical(t) for group in groups for t in group):
-                    groups[(term,)] = "alternative" if mix and term in part[mix.end() :] else kind
+                    at = part.index(term)
+                    groups[(term,)] = "alternative" if mix and term in part[mix.end() :] else priority_at(part, at, at + len(term), kind)
             other.update(OTHER.findall(part))
 
     # Independent pass with HTML block boundaries. Skip company/benefits/EEO boilerplate.
@@ -152,10 +222,22 @@ def vocabulary(job, requirements, overrides=None):
     classified = {canonical(t) for group in groups for t in group}
     valid_quotes = sorted({q for q in cited if q and q in sources[1]}, key=len, reverse=True)
     raw_desc = job.get("description") or ""
+    mandatory_quotes = [normalized(r.get("quote") or "") for r in requirements if r["kind"] == "mandatory"]
+    anchors = [q for q in mandatory_quotes if len(q) >= 10 and q in sources[1] and GROUP.search(q)]
     for line, section in segment_blocks(raw_desc):
         if section == "background":
             continue
         masked = normalized(line)
+        # Recover other members of a quoted skill list before masking the citation.
+        for clause, priority in clauses(masked, "review"):
+            if priority == "excluded":
+                continue
+            for q in anchors:
+                if q in clause and re.match(r"\s*(?:and|y)\s+", clause.split(q, 1)[1]):
+                    tail = clause.split(q, 1)[1].strip().split(",")[0]
+                    match = GROUP.match(re.sub(r"^(?:and|y)\s+", "", tail))
+                    if match:
+                        collect(match.group(), "preferred" if section == "optional" or priority == "preferred" else "mandatory")
         for quote in valid_quotes:
             if quote in masked:
                 masked = re.sub(r"(?<!\w)" + re.escape(quote) + r"(?!\w)", " ", masked)
@@ -198,7 +280,7 @@ def vocabulary(job, requirements, overrides=None):
 
 def scan(job, requirements, text, *, overrides=None):
     groups, other = vocabulary(job, requirements, overrides=overrides)
-    body = versionless(normalized(text))
+    body = versionless(contextual(text))
     body_tokens = {canonical(m.group()) for m in GROUP.finditer(body)} | {canonical(m.group()) for m in PHRASE.finditer(body)}
     for m in GROUP.finditer(body):
         for part in re.split(SEP, m.group()):
@@ -207,11 +289,14 @@ def scan(job, requirements, text, *, overrides=None):
     body_domains = {name.casefold() for name, rx in DOMAIN_RX.items() if rx.search(body)}
     body_words = {canonical(w) for w in re.findall(r"[a-z][a-z0-9+#.-]{2,}", body)}
     counts = Counter()
+    seen = set()
 
     def present(term):
-        matches = re.findall(r"(?<!\w)" + re.escape(term) + r"(?!\w)", body)
+        matches = re.findall(r"(?<!\w)" + re.escape(term) + (r"(?![\w+#])" if term == "c" else r"(?!\w)"), body)
         if matches:
-            counts[canonical(term)] += len(matches)
+            if term not in seen:
+                counts[canonical(term)] += len(matches)
+                seen.add(term)
             return True
         return False
 
@@ -238,13 +323,21 @@ def scan(job, requirements, text, *, overrides=None):
     review = sorted({r["term"] for r in rows if r["kind"] == "review"})
     clean_sources = [normalized(clean(job.get(k))) for k in ("description", "title", "location")]
     missing_quotes = sum(
-        not r.get("quote") or not any(normalized(r["quote"]) in s for s in clean_sources)
-        for r in requirements
-        if r["kind"] == "mandatory"
+        not r.get("quote") or not any(normalized(r["quote"]) in s for s in clean_sources) for r in requirements if r["kind"] == "mandatory"
     )
     quote_uncertain = missing_quotes > 0
     uncertain = len(core) < 3 or bool(review) or quote_uncertain
-    stuffing = sorted(term for term, n in counts.items() if n >= 6 and term not in STUFFING_EXEMPT)
+    # Distinguish distributed evidence from repeated lists in a single line.
+    lines = [contextual(line) for line in re.split(r"\n|[;•]|(?<=[.!?])\s+", text)]
+    stuffing = []
+    for term, n in sorted(counts.items()):
+        if term in STUFFING_EXEMPT:
+            continue
+        aliases = [word for word in seen if canonical(word) == term]
+        rx = re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, aliases)) + r")(?!\w)")
+        peak = max((len(rx.findall(line)) for line in lines), default=0)
+        if peak >= 3 or (n >= 6 and n * 100 > len(body.split()) * 2):
+            stuffing.append(term)
     return dict(
         alternatives_found=[r["term"] for r in alternatives_found],
         review=review,

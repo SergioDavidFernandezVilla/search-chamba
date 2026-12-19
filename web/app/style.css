@@ -585,3 +585,5 @@ header .main-nav{overflow:visible;gap:clamp(12px,2vw,28px)}
  .case-search select{flex:1}
  .timeline time{display:block;margin:0}
 }
+
+.gap-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:16px 0}.gap-tabs button[aria-pressed=true]{background:var(--cta);color:var(--on)}

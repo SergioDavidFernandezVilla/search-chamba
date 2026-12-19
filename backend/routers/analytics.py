@@ -12,6 +12,26 @@ from backend.api_dependencies import connect
 router = APIRouter()
 
 
+@router.get("/skill-gaps")
+def skill_gaps(
+    scope: Literal["active", "confirmed", "review", "evaluated"] = "active",
+    track: str = Query("", max_length=80),
+    minimum: int = Query(0, ge=0, le=100),
+    mandatory: bool = False,
+    selected: list[str] | None = Query(None, max_length=200),
+):
+    import sqlite3
+    from backend import skill_gaps as gaps
+    from backend.profile import load_profile
+    from backend.settings import settings
+
+    with closing(sqlite3.connect(settings.database_path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        data = gaps.snapshot(db)
+    return gaps.simulate(data, load_profile(), scope=scope, track=track, minimum=minimum,
+                         selected=selected or [], mandatory=mandatory)
+
+
 @router.get("/learning")
 def learning_report(days:int=180):
     if days not in (0, 90, 180, 365):

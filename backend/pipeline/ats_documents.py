@@ -7,10 +7,13 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import shutil
+from tempfile import TemporaryDirectory
 import sys
 from threading import Lock
 import unicodedata
 
+from .cv_quality import excluded_link
 from docx import Document
 from docx.opc.constants import RELATIONSHIP_TYPE
 from docx.oxml import OxmlElement
@@ -92,6 +95,31 @@ def _add_hyperlink(paragraph, url, label, *, size_pt=None, bold=False, color="16
     paragraph._p.append(hyperlink)
 
 
+def paginate_docx(content):
+    """Render locally with an isolated office profile. Never mistake an estimate for a measurement."""
+    from backend.settings import settings
+    engine = os.environ.get("CHAMBA_SOFFICE") or getattr(settings, "chamba_soffice", "") or shutil.which("soffice")
+    if engine and not Path(engine).is_absolute():
+        engine = str((Path(__file__).resolve().parents[2] / engine).resolve())
+    if not engine:
+        return None, "unavailable"
+    try:
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            source = root / "resume.docx"
+            source.write_bytes(content)
+            subprocess.run(
+                [engine, "-env:UserInstallation=" + (root / "profile").as_uri(),
+                 "--headless", "--norestore", "--convert-to", "pdf", "--outdir", str(root), str(source)],
+                timeout=45, check=True, capture_output=True, cwd=root,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            with PDF_LOCK, pymupdf.open(root / "resume.pdf") as doc:
+                return len(doc), "libreoffice"
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+        return None, "failed"
+
+
 def estimate_docx_pages(rows, font_size=10.0):
     body_pt = max(8.5, min(11.0, float(font_size)))
     chars_per_line = max(65, int(102 * (10.0 / body_pt)))
@@ -156,7 +184,7 @@ def word(rows, *, font_size=10.0, links=None, project_urls=None):
         if kind == "job":
             head, sep_tok, tail = value.partition(" | ")
             url = project_urls.get(head)
-            if url:
+            if url and not excluded_link(url):
                 _add_hyperlink(p, url, head, size_pt=round(10.0 * scale, 1), bold=True)
                 if sep_tok:
                     rest = p.add_run(" | " + tail)
@@ -252,9 +280,11 @@ def documents(pdf, text, cv, language, first, *, full_check=True, font_size=10.0
     docx = b""
     disabled = []
     docx_pages = estimate_docx_pages(rows, font_size)
+    pages, engine = None, "preview"
     if full_check:
         proj_urls = {p.name: p.url for p in cv.projects if (getattr(p, "url", "") or "").startswith("https://")}
         docx = word(rows, font_size=font_size, links=link_items(cv), project_urls=proj_urls)
+        pages, engine = paginate_docx(docx)
         texts["DOCX"] = _docx_text(Document(BytesIO(docx)))
         texts["PDFMiner"] = extract_text(BytesIO(pdf), laparams=None)
         tika = _tika_text(pdf)
@@ -276,6 +306,8 @@ def documents(pdf, text, cv, language, first, *, full_check=True, font_size=10.0
         readability=min(x["percent"] for x in checks.values()),
         checked_fields=len(rows),
         visual_order=visual_order,
+        docx_pages=pages,
+        docx_engine=engine,
         docx_estimated_pages=docx_pages,
         order=visual_order and all(x["order"] and x["encoding"] and x["spacing"] and x["structure"]["valid"] for x in checks.values()),
     )

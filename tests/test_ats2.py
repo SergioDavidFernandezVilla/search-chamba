@@ -65,3 +65,11 @@ class ATS2(unittest.TestCase):
             self.assertEqual(group["interviews"], 1)
             self.assertEqual(group["response_hours"], 24)
             self.assertIsNone(group["interval"])
+            self.assertEqual(diagnostics.outcomes(db)["calibration"], [])
+            data = json.dumps(dict(screening=dict(provider="Lever"),
+                                   diagnosis=dict(version=5, quality=82, fit=dict(score=76, provisional=False))))
+            db.execute("UPDATE tailored_cv_reports SET report=?", (data,))
+            db.execute("INSERT INTO application_events(job_id,recorded_at,stage) VALUES(1,'2020-01-03','rejected')")
+            band = diagnostics.outcomes(db)["calibration"][0]
+            self.assertEqual((band["band"], band["n"], band["interviews"], band["rejected"]), ("70–79", 1, 1, 1))
+            self.assertIsNone(band["rate"])

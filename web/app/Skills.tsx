@@ -1,10 +1,12 @@
 import {useMemo,useState} from 'react'
+import SkillSimulator from './SkillSimulator'
 import {analyze,companions,opportunities,project,type GapJob} from './gaps'
 
 type Props={jobs:GapJob[]|null;tracks:Record<string,string>;openJob:(id:number)=>void}
 const state:Record<string,string>={missing:'Faltante',unknown:'Sin evidencia',met:'Respaldada',equivalent:'Equivalente'}
 
 export default function Skills({jobs,tracks,openJob}:Props){
+ const [simulator,showSimulator]=useState(true)
  const [track,setTrack]=useState(''),[days,period]=useState(0),[minimum,limit]=useState(0)
  const [mandatory,requireOnly]=useState(false),[query,search]=useState('')
  const [focus,pick]=useState(''),[plan,change]=useState<string[]>([])
@@ -19,6 +21,11 @@ export default function Skills({jobs,tracks,openJob}:Props){
  if(!jobs)return <p>Cargando vacantes…</p>
  return <div className="skills-view">
   <h1>Brechas profesionales</h1>
+  <div className="gap-tabs">
+   <button aria-pressed={simulator} onClick={()=>showSimulator(true)}>Proyectos y tecnologías</button>
+   <button aria-pressed={!simulator} onClick={()=>showSimulator(false)}>Requisitos por vacante</button>
+  </div>
+  {simulator?<SkillSimulator tracks={tracks} openJob={openJob}/>:<>
   <p>Qué aprender y qué demostrar según las vacantes evaluadas que aún no has enviado ni omitido.</p>
   <div className="skill-filters">
    <select aria-label="Especialidad" value={track} onChange={e=>{setTrack(e.target.value);reset()}}>
@@ -104,5 +111,6 @@ export default function Skills({jobs,tracks,openJob}:Props){
     </section>}
    </div>
   </div>}
+  </>}
  </div>
 }

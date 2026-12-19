@@ -60,6 +60,20 @@ class PublicForm(BaseModel):
     questions: list[PublicQuestion] = Field(max_length=100)
 
 
+def screening_flags(description):
+    """Signals for manual verification only. Never infer the candidate's legal status."""
+    rules = {
+        "Autorización laboral": r"authorized to work|work authori[sz]ation|right to work|permiso de trabajo",
+        "Sin patrocinio de visa": r"(?:no|not|cannot|unable to|without).{0,35}sponsor|no (?:ofrecemos|hay) patrocinio",
+        "Residencia obligatoria": r"must (?:reside|live|be (?:based|located)) in|solo residentes|debe residir",
+        "Presencia obligatoria": r"(?:required|mandatory) (?:on.?site|in.office)|presencial obligatori|must (?:work|be) on.?site",
+        "Habilitación de seguridad": r"(?:active|must hold|require[sd]?).{0,24}security clearance",
+        "Ciudadanía": r"citizens? only|citizenship required|must be (?:a )?.{0,12}citizen",
+    }
+    body = normalize(description or "")
+    return [label for label, pattern in rules.items() if re.search(pattern, body)]
+
+
 def screening(db, job, analysis, form=None):
     provider, hint = destination(job["url"])
     row = db.execute(
@@ -86,6 +100,8 @@ def screening(db, job, analysis, form=None):
         else None,
         source="public" if form else "professional" if row else "listing",
         restrictions=blockers,
+        flags=screening_flags(job.get("description")),
+        required_risks=sorted({v["risk"] for v in inventory.values() if v.get("required") and v.get("risk")}),
         geography=analysis.get("remote_eligible", "uncertain"),
         risks=sorted({v["risk"] for v in inventory.values() if v.get("risk")}),
     )
@@ -115,7 +131,10 @@ def category(r):
         r"comunicacion|communication|collaborat|colaboracion|teamwork|liderazgo|leadership|mentoring|learn, grow|apoyo a otros", q
     ):
         return "people"
-    if re.search(r"years|anos|track record|responsibilit|shipping|entrega|experiencia|industry experience|solving hard problems", q):
+    if re.search(
+        r"years|anos|seniority|senior experience|track record|responsibilit|shipping|entrega|experiencia|industry experience|solving hard problems",
+        q,
+    ):
         return "experience"
     return "technical"
 
@@ -132,6 +151,42 @@ def questions(requirements):
         for r in requirements
         if r["kind"] == "mandatory" and r["status"] not in ("met", "equivalent")
     ]
+
+
+FIT_WEIGHTS = dict(mandatory=30, literal=15, concepts=10, experience=15, projects=10, writing=10, title=5, preferred=5)
+
+
+def competitiveness(report, writing):
+    ats = report["ats"]
+    kw = ats["keywords"]
+    core = [r for r in report["requirements"] if r["kind"] == "mandatory"]
+    projects = set(report.get("project_bullets", []))
+
+    def ratio(rows, match=lambda r: r["state"] == "included"):
+        return round(100 * sum(bool(match(r)) for r in rows) / len(rows)) if rows else None
+
+    # Use only evidence shown for the same requirement. Missing dimensions have no weight.
+    technical = [r for r in core if r["category"] == "technical"]
+    values = dict(
+        mandatory=ratio(core),
+        literal=None if kw["low_confidence"] else kw["percent"],
+        concepts=None if kw["low_confidence"] else kw.get("conceptual_percent"),
+        experience=ratio([r for r in core if r["category"] == "experience"]),
+        projects=ratio(technical, lambda r: projects.intersection(r["evidence_ids"])) if projects else None,
+        writing=writing,
+        title=(ats.get("title_match") or {}).get("percent"),
+        preferred=ratio([r for r in report["requirements"] if r["kind"] == "preferred"]),
+    )
+    active = {k: FIT_WEIGHTS[k] for k, value in values.items() if value is not None}
+    score = round(sum(values[k] * weight for k, weight in active.items()) / sum(active.values())) if core else None
+    return dict(
+        score=score,
+        components=values,
+        weights=active,
+        provisional=kw["low_confidence"] or not core,
+        missing=sum(r["state"] != "included" for r in core),
+        total=len(core),
+    )
 
 
 def diagnose(report, analysis, draft, lines, weights=None):
@@ -193,7 +248,8 @@ def diagnose(report, analysis, draft, lines, weights=None):
     active = {k: v for k, v in values.items() if v is not None}
     points = sum(rubric[k] * v for k, v in active.items())
     return dict(
-        version=4 if "writing" in ats else 3,
+        version=6 if "writing" in ats else 3,
+        fit=competitiveness(report, values["writing"]),
         components=values,
         weights=rubric,
         effective_weights={k: round(100 * rubric[k] / sum(rubric[n] for n in active), 1) for k in active},
@@ -220,6 +276,7 @@ def outcomes(db):
     )
     jobs = {}
     segments = {}
+    fit_bands = {}
     for key, raw, fmt, stage, hours, track, company, age in rows:
         if key not in jobs:
             report = json.loads(raw)
@@ -228,7 +285,28 @@ def outcomes(db):
             fit = report.get("percent")
             kw = (report.get("ats") or {}).get("keywords") or {}
             kw_pct = kw.get("percent")
+            index = report["diagnosis"].get("fit") or {}
+            value = index.get("score")
+            if value is not None and not index.get("provisional"):
+                band = next(
+                    (label for floor, label in [(90, "90–100"), (80, "80–89"), (70, "70–79"), (60, "60–69"), (0, "<60")] if value >= floor)
+                )
+                fit_bands[key] = (report["diagnosis"]["version"], band)
+            placement = report.get("ats", {}).get("placement") or {}
+            locations = placement.get("counts") or {}
+            words = report.get("ats", {}).get("summary_words")
             segments[key] = {
+                "Resumen": None if words is None else "Hasta 45 palabras" if words <= 45 else "Más de 45 palabras",
+                "Ubicación de evidencia": None
+                if not placement.get("total")
+                else (
+                    "Experiencia"
+                    if locations.get("experience", 0) > locations.get("projects", 0)
+                    else "Proyectos"
+                    if locations.get("projects", 0) > locations.get("experience", 0)
+                    else "Equilibrada"
+                ),
+                "Vocabulario": None if kw.get("low_confidence", True) else "Con equivalencias" if kw.get("reformulate") else "Literal",
                 "Especialidad": track or "general",
                 "Empresa": str(company),
                 "Formato": fmt,
@@ -255,8 +333,11 @@ def outcomes(db):
             jobs[key][1].append((stage, hours))
     groups = defaultdict(list)
     samples = defaultdict(list)
+    calibration = defaultdict(list)
     for key, (group, events) in jobs.items():
         outcome = milestones(events)
+        if key in fit_bands:
+            calibration[fit_bands[key]].append(outcome[0])
         stages = {stage for stage, _ in events}
         rej_hours = [h for stage, h in events if stage == "rejected" and h is not None and h >= 0]
         fast_rej = bool(rej_hours and min(rej_hours) <= 72 and not (stages & {"screen", "technical", "final", "interview", "offer"}))
@@ -298,4 +379,41 @@ def outcomes(db):
         for (d, label, version), flags in samples.items()
         if len(flags) >= MIN_GROUP
     ]
-    return dict(groups=result, observations=observations, minimum=MIN_GROUP, days=MATURITY)
+    bands = []
+    for (version, band), items in sorted(calibration.items()):
+        n = len(items)
+        selected = sum(bool({"interview", "offer"}.intersection(x)) for x in items)
+        rejected = sum("rejected" in x for x in items)
+        bands.append(
+            dict(
+                version=version,
+                band=band,
+                n=n,
+                interviews=selected,
+                rejected=rejected,
+                rate=round(100 * selected / n, 1) if n >= MIN_GROUP else None,
+                rejection_rate=round(100 * rejected / n, 1) if n >= MIN_GROUP else None,
+                interval=interval(selected, n) if n >= MIN_GROUP else None,
+            )
+        )
+    learning = []
+    for (dimension, label, version), flags in samples.items():
+        if dimension not in {"Estrategia", "Formato", "Resumen", "Vocabulario", "Ubicación de evidencia", "Proveedor"}:
+            continue
+        other = [x for (d, l, v), items in samples.items() if d == dimension and v == version and l != label for x in items]
+        if min(len(flags), len(other)) < MIN_GROUP:
+            continue
+        current = interval(sum(flags), len(flags))
+        baseline = interval(sum(other), len(other))
+        learning.append(
+            dict(
+                dimension=dimension,
+                label=label,
+                version=version,
+                n=len(flags),
+                comparison_n=len(other),
+                delta=round(100 * (sum(flags) / len(flags) - sum(other) / len(other)), 1),
+                signal="higher" if current[0] > baseline[1] else "lower" if current[1] < baseline[0] else "uncertain",
+            )
+        )
+    return dict(groups=result, observations=observations, calibration=bands, learning=learning, minimum=MIN_GROUP, days=MATURITY)
