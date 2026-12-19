@@ -1,20 +1,20 @@
 """Regression tests for ATS parsing, keyword segmentation, validation, and promotion."""
 
-from contextlib import closing
-from io import BytesIO
 import json
-from pathlib import Path
 import sqlite3
 import tempfile
-from types import SimpleNamespace as Obj
 import unittest
+from contextlib import closing
+from io import BytesIO
+from pathlib import Path
+from types import SimpleNamespace as Obj
 from unittest.mock import patch
 
-from docx import Document
 import httpx
 import yaml
+from docx import Document
 
-from backend import ats_diagnostics, migrations, mcp_cv
+from backend import ats_diagnostics, mcp_cv, migrations
 from backend.pipeline import (
     assistant_cv,
     ats4,

@@ -1,9 +1,9 @@
 """Search Chamba MCP. Standalone stdio by default, opt-in authenticated HTTP on loopback."""
 
 import argparse
-from hmac import compare_digest
 import os
 import re
+from hmac import compare_digest
 
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
@@ -50,8 +50,8 @@ def build_server(port=8765, public_host=None, *, writes=False, evaluations=False
     for tool in TOOLS:
         server.tool(annotations=annotations, structured_output=True)(tool)
     if evaluations:
+        from backend import mcp_ats, mcp_ats3, mcp_cv, mcp_evaluations
         from backend.mcp_writes import WRITES
-        from backend import mcp_evaluations, mcp_cv, mcp_ats, mcp_ats3
 
         for tool in (
             mcp_cv.get_cv_context,

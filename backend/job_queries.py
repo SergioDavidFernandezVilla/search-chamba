@@ -10,11 +10,10 @@ from backend.api_dependencies import connect
 from backend.autofill.runner import trusted
 from backend.pipeline import final_review, review, strategy
 from backend.pipeline.assessment import priority
-from backend.queue_rank import queue_rank
 from backend.pipeline.cv_quality import digest
 from backend.profile import load_profile
+from backend.queue_rank import queue_rank
 from backend.settings import settings as cfg
-
 
 base = """ FROM jobs j JOIN companies c ON c.id=j.company_id
            LEFT JOIN applications a ON a.job_id=j.id LEFT JOIN vacancy_checks v ON v.job_id=j.id """
@@ -120,6 +119,7 @@ def list_jobs(page=None, size=30, status="all", ats="", region="", tier="", deci
 
         # Compute eligibility with the same rules as detail(), before slicing the queue.
         from datetime import UTC, datetime
+
         from backend.pipeline.scoring import band
 
         now = datetime.now(UTC)

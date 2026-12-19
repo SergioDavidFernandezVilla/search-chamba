@@ -1,10 +1,11 @@
 """Evidence discovery, placement and variant generation. Never promote a related signal to a verified claim."""
 
 import re
+
 from .ats3 import positive
+from .ats_inventory import fact_index
 from .ats_keywords import normalized, scan
 from .ghost_filter import clean
-from .ats_inventory import fact_index
 
 WEIGHTS = {"experience": 35, "projects": 25, "summary": 20, "skills": 15, "headline": 5}
 TOPICS = (
@@ -96,9 +97,11 @@ def placement(core, visible, project_ids, draft, literal):
 
 def strategy_prior(learning, version):
     """Use only mature non-overlapping groups, and only to resolve equal CV scores."""
-    return {row["label"]: row["delta"] for row in learning
-            if row["dimension"] == "Estrategia" and row["version"] == version
-            and row["signal"] in ("higher", "lower")}
+    return {
+        row["label"]: row["delta"]
+        for row in learning
+        if row["dimension"] == "Estrategia" and row["version"] == version and row["signal"] in ("higher", "lower")
+    }
 
 
 def variants(base, improved, profile, job, requirements, literal, measure):

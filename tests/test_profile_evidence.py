@@ -1,6 +1,6 @@
+import unittest
 from datetime import date
 from types import SimpleNamespace as Obj
-import unittest
 
 from backend.pipeline.assessment import Requirement, audit
 from backend.pipeline.assistant_cv import coverage

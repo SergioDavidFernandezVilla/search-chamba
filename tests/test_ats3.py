@@ -1,11 +1,11 @@
 import json
-from pathlib import Path
 import unittest
+from pathlib import Path
 
-from backend.pipeline.assessment import audit, Requirement
+from backend.mcp_cv import validate_wording
+from backend.pipeline.assessment import Requirement, audit
 from backend.pipeline.ats_keywords import scan
 from backend.pipeline.ats_structure import extract
-from backend.mcp_cv import validate_wording
 
 
 class ATS3(unittest.TestCase):

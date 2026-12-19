@@ -1,9 +1,9 @@
 """Offline evaluation. Recommendations never overwrite production settings."""
 
 import json
+import re
 from collections import defaultdict
 from math import ceil
-import re
 from statistics import median
 
 from backend import evaluation, learning

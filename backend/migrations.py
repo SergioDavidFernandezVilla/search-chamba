@@ -1,4 +1,5 @@
 """Transactional, forward-only migrations for local SQLite databases."""
+
 import sqlite3
 from pathlib import Path
 
@@ -8,7 +9,7 @@ VERSION = 10
 def execute_schema(db, sql):
     statement = ""
     for line in sql.splitlines(True):
-        if line.startswith(("PRAGMA ","-- End mail identities")):
+        if line.startswith(("PRAGMA ", "-- End mail identities")):
             continue
         statement += line
         if sqlite3.complete_statement(statement):
@@ -20,12 +21,12 @@ def execute_schema(db, sql):
 
 def answer_history(db):
     schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf8")
-    execute_schema(db, schema.split("-- Answer history\n",1)[1].split("-- CV versions",1)[0])
+    execute_schema(db, schema.split("-- Answer history\n", 1)[1].split("-- CV versions", 1)[0])
 
 
 def cv_versions(db):
     schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf8")
-    execute_schema(db, schema.split("-- CV versions\n",1)[1])
+    execute_schema(db, schema.split("-- CV versions\n", 1)[1])
 
 
 def bootstrap(db):
@@ -76,8 +77,8 @@ def automation(db):
 
 
 def identities(db):
-    sql=Path(__file__).with_name("schema.sql").read_text(encoding="utf8")
-    for statement in sql.split("-- Mail identities\n",1)[1].split("-- End mail identities",1)[0].split(";"):
+    sql = Path(__file__).with_name("schema.sql").read_text(encoding="utf8")
+    for statement in sql.split("-- Mail identities\n", 1)[1].split("-- End mail identities", 1)[0].split(";"):
         if statement.strip():
             db.execute(statement)
 
@@ -124,7 +125,9 @@ def migrate(db):
     with db:
         db.execute("BEGIN IMMEDIATE")
         current = db.execute("PRAGMA user_version").fetchone()[0]
-        for version, step in enumerate((bootstrap, compatibility, calibration, automation, identities, inbox, answer_history, cv_versions, cv_reports, ats2), 1):
+        for version, step in enumerate(
+            (bootstrap, compatibility, calibration, automation, identities, inbox, answer_history, cv_versions, cv_reports, ats2), 1
+        ):
             if current < version:
                 step(db)
                 db.execute(f"PRAGMA user_version={version}")

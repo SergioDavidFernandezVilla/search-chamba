@@ -1,4 +1,5 @@
 """Deterministic checks shared by evaluation, retries and the dashboard."""
+
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -25,8 +26,7 @@ def audit(requirements, sources, verified_ids):
         status = req.status
         if not valid or (status in ("met", "equivalent") and not ids):
             status = "unknown"
-        entry.update(quote=quote if valid else "", evidence_ids=ids,
-                     status=status, quote_verified=valid)
+        entry.update(quote=quote if valid else "", evidence_ids=ids, status=status, quote_verified=valid)
         checked.append(entry)
     return checked
 
@@ -40,7 +40,7 @@ def assessment(analysis):
     if not requirements:
         unknown.append("Sin evaluación detallada de requisitos")
     technical = [r for r in requirements if r["kind"] != "contract"]
-    supported = sum(r["status"] in ("met","equivalent") for r in technical)
+    supported = sum(r["status"] in ("met", "equivalent") for r in technical)
     return {
         "blockers": list(dict.fromkeys(missing)),
         "pending": list(dict.fromkeys(unknown)),
@@ -63,12 +63,17 @@ def priority(job, analysis, threshold, now=None):
     for key in ("published_at", "first_seen_at"):
         try:
             stamp = datetime.fromisoformat(job.get(key) or "")
-            age = (now - (stamp if stamp.tzinfo else stamp.replace(tzinfo=UTC))).total_seconds()/3600
+            age = (now - (stamp if stamp.tzinfo else stamp.replace(tzinfo=UTC))).total_seconds() / 3600
         except ValueError:
             continue
         if age >= 0:
             freshness = 10 if age < 24 else 7 if age < 72 else 4 if age < 168 else 0
             break
-    value = round(.7 * job["match_score"] + .2 * (result["coverage"] or 0) + freshness)
-    return {**result, "decision": decision, "priority": value if decision == "clear" else None,
-            "freshness": freshness, "threshold": max(75, threshold)}
+    value = round(0.7 * job["match_score"] + 0.2 * (result["coverage"] or 0) + freshness)
+    return {
+        **result,
+        "decision": decision,
+        "priority": value if decision == "clear" else None,
+        "freshness": freshness,
+        "threshold": max(75, threshold),
+    }

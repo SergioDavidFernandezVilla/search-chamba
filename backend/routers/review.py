@@ -9,63 +9,71 @@ from backend.job_queries import preflight
 from backend.pipeline import positioning, review
 from backend.profile import load_profile
 
-
 router = APIRouter()
 evidence_router = APIRouter()
 
 
 @router.put("/jobs/{id}/positioning")
-def change_position(id:int, body:positioning.Choice):
+def change_position(id: int, body: positioning.Choice):
     if state["running"] or state["browser"]:
-        raise HTTPException(409,"Espera a que termine el ciclo actual.")
+        raise HTTPException(409, "Espera a que termine el ciclo actual.")
     with closing(connect()) as db, db:
-        return positioning.choose(db,id,body)
+        return positioning.choose(db, id, body)
 
 
 @router.get("/jobs/{id}/review")
-def review_log(id:int):
+def review_log(id: int):
     with closing(connect()) as db:
-        return [dict(r) for r in db.execute("""SELECT name, previous_status, decision, reason,
-            reviewed_at, evidence_id FROM requirement_reviews WHERE job_id=? ORDER BY id DESC""",(id,))]
+        return [
+            dict(r)
+            for r in db.execute(
+                """SELECT name, previous_status, decision, reason,
+            reviewed_at, evidence_id FROM requirement_reviews WHERE job_id=? ORDER BY id DESC""",
+                (id,),
+            )
+        ]
 
 
 @router.post("/jobs/{id}/review")
-def review_requirement(id:int, body:review.Review):
+def review_requirement(id: int, body: review.Review):
     if state["running"] or state["browser"]:
-        raise HTTPException(409,"Espera a que termine el ciclo actual.")
+        raise HTTPException(409, "Espera a que termine el ciclo actual.")
     verified = set()
-    if body.decision=="met" and body.evidence_id.strip():
+    if body.decision == "met" and body.evidence_id.strip():
         profile = load_profile()
-        verified = {b.id for g in profile.experiences+profile.projects for b in g.bullets if b.verified}
+        verified = {b.id for g in profile.experiences + profile.projects for b in g.bullets if b.verified}
     with closing(connect()) as db, db:
-        return review.resolve(db,id,body,verified)
+        return review.resolve(db, id, body, verified)
 
 
 @evidence_router.get("/jobs/{id}/evidence")
-def project_evidence(id:int):
+def project_evidence(id: int):
     with closing(connect()) as db:
         db.execute("BEGIN")
-        return evidence.view(db,id)
+        return evidence.view(db, id)
 
 
 @evidence_router.put("/jobs/{id}/evidence")
-def edit_evidence(id:int, body:evidence.Mutation):
+def edit_evidence(id: int, body: evidence.Mutation):
     with closing(connect()) as db, db:
-        return evidence.change(db,id,body)
+        return evidence.change(db, id, body)
 
 
 evidence_router.post("/jobs/{id}/final-review")(preflight)
 
 
 @evidence_router.post("/jobs/{id}/recommendations")
-def recommendations(id:int):
+def recommendations(id: int):
     import json
+
     from backend import dynamic
     from backend.settings import settings
+
     with closing(connect()) as db:
         row = db.execute("SELECT title,description,llm_rationale_json FROM jobs WHERE id=?", (id,)).fetchone()
     if not row:
-        raise HTTPException(404,"Vacante desconocida.")
+        raise HTTPException(404, "Vacante desconocida.")
     analysis = json.loads(row["llm_rationale_json"] or "{}")
-    return dynamic.ranking(load_profile(),dict(row),analysis.get("requirements") or [],
-                           analysis.get("track"),dynamic.inventory(settings))
+    return dynamic.ranking(
+        load_profile(), dict(row), analysis.get("requirements") or [], analysis.get("track"), dynamic.inventory(settings)
+    )

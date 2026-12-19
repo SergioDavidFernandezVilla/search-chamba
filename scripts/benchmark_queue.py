@@ -3,9 +3,9 @@
 import json
 import sqlite3
 from pathlib import Path
+from statistics import median
 from tempfile import TemporaryDirectory
 from time import perf_counter
-from statistics import median
 from unittest.mock import patch
 
 from backend import job_queries, migrations

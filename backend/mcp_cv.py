@@ -12,15 +12,16 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from backend import history, identities, mcp_writes, ats_diagnostics as ats2
+from backend import ats_diagnostics as ats2
+from backend import history, identities, mcp_writes
 from backend.ats_diagnostics import PublicForm
-from backend.pipeline.ats_documents import documents
 from backend.dynamic import fingerprint
 from backend.mcp_evaluations import Engine, ModelName, Token
 from backend.mcp_tools import JobId, lookup, reader, safe, settings
-from backend.pipeline import claims, ats4, ats6
+from backend.pipeline import ats4, ats6, claims
 from backend.pipeline.assessment import technologies
 from backend.pipeline.assistant_cv import coverage, launch_browser, render_pdf
+from backend.pipeline.ats_documents import documents
 from backend.pipeline.ats_keywords import canonical, metrics, scan
 from backend.pipeline.ghost_filter import clean
 from backend.pipeline.privacy import assistant_context, redact, sensitive_names
@@ -163,7 +164,9 @@ def validate_wording(value, facts, *, title=False, summary=False, extra_terms=()
         raise LookupError("Hay tecnologías sin respaldo en los logros elegidos. Usa otra redacción.")
     from backend.pipeline.ats3 import verify_sentence
 
-    verify_sentence(value, facts, (lambda _: []) if title else technologies, summary=summary, extra_terms=extra_terms if (summary or title) else ())
+    verify_sentence(
+        value, facts, (lambda _: []) if title else technologies, summary=summary, extra_terms=extra_terms if (summary or title) else ()
+    )
 
 
 def _resolve_skills(profile, requested):
@@ -198,8 +201,7 @@ def _resolve_skills(profile, requested):
         resolved.append((match[0], label))
     groups = {g.category: g for g in profile.skills}
     return [
-        groups[cat].model_copy(update={"items": [lbl for c, lbl in resolved if c == cat]})
-        for cat in dict.fromkeys(c for c, _ in resolved)
+        groups[cat].model_copy(update={"items": [lbl for c, lbl in resolved if c == cat]}) for cat in dict.fromkeys(c for c, _ in resolved)
     ]
 
 
@@ -225,7 +227,9 @@ def build(job, profile, analysis, draft, weights=None, *, browser=None, full_che
     try:
         cv = select(
             profile,
-            Plan(experiences=exp_ids, projects=order(profile.projects), bullets=refs, skills=[seed_skill] if seed_skill else [], answers=[]),
+            Plan(
+                experiences=exp_ids, projects=order(profile.projects), bullets=refs, skills=[seed_skill] if seed_skill else [], answers=[]
+            ),
         )
     except ValueError:
         raise LookupError("Usa habilidades exactas o alias verificados del perfil y sin duplicados.") from None
@@ -265,7 +269,9 @@ def build(job, profile, analysis, draft, weights=None, *, browser=None, full_che
                     if isinstance(v, str) and v.strip()
                 }
                 if proposed.strip() in preapproved:
-                    if any(not c.isprintable() for c in proposed) or re.search(r"@|https?://|www\.|\[omitido\]|TODO_COMPLETAR", proposed, re.I):
+                    if any(not c.isprintable() for c in proposed) or re.search(
+                        r"@|https?://|www\.|\[omitido\]|TODO_COMPLETAR", proposed, re.I
+                    ):
                         raise LookupError("El texto propuesto contiene marcadores, enlaces o caracteres inválidos.")
                     _check_do_not_claim(proposed, profile.do_not_claim)
                 else:
@@ -295,7 +301,9 @@ def build(job, profile, analysis, draft, weights=None, *, browser=None, full_che
         profile_revision=fingerprint(profile),
     )
     lines = [(facts[key], rendered[key]) for key in refs]
-    docx, readers = documents(pdf, text, cv, draft.language, draft.projects_first, full_check=full_check, font_size=render_meta.get("font_size", 10.0))
+    docx, readers = documents(
+        pdf, text, cv, draft.language, draft.projects_first, full_check=full_check, font_size=render_meta.get("font_size", 10.0)
+    )
     report["ats"].update(readers)
     ordered_blocks = cv.projects + cv.experiences if draft.projects_first else cv.experiences + cv.projects
     physical = {b.id: b.text for block in ordered_blocks for b in block.bullets}
@@ -305,7 +313,9 @@ def build(job, profile, analysis, draft, weights=None, *, browser=None, full_che
     report["ats"]["edits"] = list(edits)
     report["ats"]["overrides_hash"] = _overrides_hash(overrides)
     report["ats"]["fingerprint"] = sha256(
-        json.dumps([analysis["requirements"], profile.model_dump(), draft.model_dump(), weights, overrides, ats4.VERSION], sort_keys=True).encode()
+        json.dumps(
+            [analysis["requirements"], profile.model_dump(), draft.model_dump(), weights, overrides, ats4.VERSION], sort_keys=True
+        ).encode()
     ).hexdigest()
     report["ats"]["summary_words"] = len(draft.summary.split())
     report.update(strategy=draft.strategy, diagnosis=ats2.diagnose(report, analysis, draft, lines, weights))
@@ -360,7 +370,12 @@ def preview_cv(
                 for line in pool[idx].bullets:
                     sources.setdefault(line.id, (idx, line))
             reqs = [r for r in analysis["requirements"] if r["status"] in ("met", "equivalent")]
-            targets = [t for row in scan(scoped_job, analysis["requirements"], "", overrides=overrides)["terms"] if row["kind"] == "mandatory" for t in row["term"].split(" / ")]
+            targets = [
+                t
+                for row in scan(scoped_job, analysis["requirements"], "", overrides=overrides)["terms"]
+                if row["kind"] == "mandatory"
+                for t in row["term"].split(" / ")
+            ]
             ordered = []
             remaining = list(reqs)
             facts_map = {
@@ -373,7 +388,11 @@ def preview_cv(
                 chosen = max(
                     sources,
                     key=lambda k: (
-                        sum(4 if r["kind"] == "mandatory" else 2 if r["kind"] == "preferred" else 1 for r in remaining if k in r["evidence_ids"]),
+                        sum(
+                            4 if r["kind"] == "mandatory" else 2 if r["kind"] == "preferred" else 1
+                            for r in remaining
+                            if k in r["evidence_ids"]
+                        ),
                         sum(ats4.literal(sources[k][1].wording or facts_map.get(k, ""), t) for t in targets),
                     ),
                 )
@@ -409,18 +428,17 @@ def preview_cv(
                 try:
                     _, result, _, _ = build(job, profile, analysis, improved, weights, browser=browser, full_check=False)
                     draft_map[idx] = improved
-                    variants.append(
-                        dict(index=idx, report=public_report(result), optimized=redact(improved.model_dump(), names))
-                    )
+                    variants.append(dict(index=idx, report=public_report(result), optimized=redact(improved.model_dump(), names)))
                     if ats4.rank(result) > best_rank:
                         best_rank = ats4.rank(result)
                         best = idx
                 except LookupError as exc:
                     variants.append(dict(index=idx, error=str(exc)))
+
         def final_rank(idx):
             report = variants[idx]["report"]
-            prior = ats6.strategy_prior(learning,report["diagnosis"].get("version"))
-            return ats4.rank(report),prior.get(report["strategy"],0)
+            prior = ats6.strategy_prior(learning, report["diagnosis"].get("version"))
+            return ats4.rank(report), prior.get(report["strategy"], 0)
 
         # Only fully validated variants can win. Fall back when a reader fails.
         if best is not None and best in draft_map:
@@ -448,6 +466,7 @@ def preview_cv(
         return best, variants
 
     if use_shared_browser:
+
         def _run_with_browser():
             from playwright.sync_api import sync_playwright
 
@@ -466,17 +485,21 @@ def preview_cv(
         job_id=job_id,
         best_index=best,
         variants=variants,
-        instructions="Ninguna variante superó la revisión completa. Corrige los errores antes de generar." if best is None else "Usa optimized o draft de la variante ganadora si existen. Si no, usa el borrador original de best_index. No alteres cifras.",
+        instructions="Ninguna variante superó la revisión completa. Corrige los errores antes de generar."
+        if best is None
+        else "Usa optimized o draft de la variante ganadora si existen. Si no, usa el borrador original de best_index. No alteres cifras.",
     )
 
 
 def refresh_report(db, job, profile, item, packet):
     """Project a new diagnosis over the immutable PDF. Keep the original report and peer review."""
     from io import BytesIO
-    from pypdf import PdfReader
     from types import SimpleNamespace
-    from backend.pipeline.cv_quality import compact
+
+    from pypdf import PdfReader
+
     from backend.pipeline.ats_inventory import fact_index
+    from backend.pipeline.cv_quality import compact
 
     if item["stale"] or not packet or "diagnosis" not in item:
         return

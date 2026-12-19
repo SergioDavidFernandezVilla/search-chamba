@@ -2,13 +2,13 @@
 
 import argparse
 import csv
-from collections import Counter
 import hashlib
 import json
-from pathlib import Path
 import random
 import re
 import sqlite3
+from collections import Counter
+from pathlib import Path
 
 from backend.pipeline.ats_keywords import scan
 from backend.pipeline.ghost_filter import blocks

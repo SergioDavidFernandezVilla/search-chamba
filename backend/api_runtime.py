@@ -8,7 +8,6 @@ from fastapi import HTTPException
 
 from backend.api_dependencies import connect
 
-
 state = dict(running=False, browser=None, logs=[], error=None)
 tasks = set()
 journal = None
@@ -23,8 +22,10 @@ async def lifespan(app):
                           WHERE status='running'""")
         journal = db
         from backend.settings import settings
+
         if getattr(settings, "automation_enabled", False):
             from backend.automation import serve
+
             worker = asyncio.create_task(serve(db, settings))
             tasks.add(worker)
             worker.add_done_callback(tasks.discard)
@@ -45,8 +46,9 @@ def launch(coro, kind=None):
     if journal is not None:
         try:
             with journal:
-                run_id = journal.execute("INSERT INTO task_runs(kind,job_id) VALUES (?,?)",
-                                         (kind or ("autofill" if job else "sync"), job)).lastrowid
+                run_id = journal.execute(
+                    "INSERT INTO task_runs(kind,job_id) VALUES (?,?)", (kind or ("autofill" if job else "sync"), job)
+                ).lastrowid
         except sqlite3.Error as exc:
             coro.close()
             state.update(running=False, browser=None)
@@ -60,10 +62,11 @@ def launch(coro, kind=None):
             logs = [] if previous == logs[-1:] else logs[-1:]
         try:
             with journal:
-                journal.execute("""UPDATE task_runs SET finished_at=CURRENT_TIMESTAMP,status=?,error=?,logs=?
-                                   WHERE id=?""", (result, state["error"],
-                                                  json.dumps(logs),
-                                                  run_id))
+                journal.execute(
+                    """UPDATE task_runs SET finished_at=CURRENT_TIMESTAMP,status=?,error=?,logs=?
+                                   WHERE id=?""",
+                    (result, state["error"], json.dumps(logs), run_id),
+                )
         except sqlite3.Error:
             log("No se pudo guardar el cierre de la ejecución")
 
@@ -84,5 +87,5 @@ def launch(coro, kind=None):
 
 
 def log(msg):
-    state["logs"].append(datetime.now().strftime("%H:%M:%S  ")+msg)
+    state["logs"].append(datetime.now().strftime("%H:%M:%S  ") + msg)
     state["logs"] = state["logs"][-200:]

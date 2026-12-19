@@ -1,7 +1,7 @@
-from typing import Literal
 import json
 from contextlib import closing
 from datetime import UTC, datetime
+from typing import Literal
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query
@@ -15,13 +15,13 @@ from backend.ats import Poller
 from backend.job_queries import VISIBLE, detail, list_jobs, screen_jobs
 from backend.settings import settings as cfg
 
-
 router = APIRouter()
 
 
 @router.get("/jobs/{id}/evaluations")
 def evaluation_versions(id: int):
     from backend.evaluation_history import comparison
+
     with closing(connect()) as db:
         try:
             return comparison(db, id)
@@ -32,27 +32,29 @@ def evaluation_versions(id: int):
 @router.get("/evaluation-outcomes")
 def evaluation_outcomes(since: str = ""):
     from backend.evaluation_history import outcomes
+
     with closing(connect()) as db:
         return outcomes(db, since)
 
 
 @router.get("/jobs")
-def jobs(view: Literal["today","skills","network"] | None = None):
+def jobs(view: Literal["today", "skills", "network"] | None = None):
     return screen_jobs(view) if view else list_jobs()
 
 
 @router.get("/jobs/{id}/versions")
-def versions(id:int):
+def versions(id: int):
     with closing(connect()) as db:
-        return history.cv_versions(db,id)
+        return history.cv_versions(db, id)
 
 
 @router.get("/jobs/{id}/cv-reports")
-def cv_reports(id:int):
+def cv_reports(id: int):
     from backend.mcp_cv import reports
+
     with closing(connect()) as db:
         try:
-            return reports(db,id)
+            return reports(db, id)
         except LookupError:
             raise HTTPException(404, "Vacante no encontrada.") from None
 
@@ -60,6 +62,7 @@ def cv_reports(id:int):
 @router.get("/ats-outcomes")
 def ats_outcomes():
     from backend.ats_diagnostics import outcomes
+
     with closing(connect()) as db:
         return outcomes(db)
 
@@ -75,28 +78,38 @@ def _download_name(db, job_id, ext, fallback):
 
 
 @router.get("/jobs/{id}/versions/{version}/docx")
-def version_docx(id:int,version:int):
+def version_docx(id: int, version: int):
     from hashlib import sha256
+
     with closing(connect()) as db:
-        row=db.execute("""SELECT d.docx,d.digest FROM ats_documents d JOIN cv_versions v ON d.version_id=v.id
-            WHERE v.job_id=? AND v.id=?""",(id,version)).fetchone()
+        row = db.execute(
+            """SELECT d.docx,d.digest FROM ats_documents d JOIN cv_versions v ON d.version_id=v.id
+            WHERE v.job_id=? AND v.id=?""",
+            (id, version),
+        ).fetchone()
         filename = _download_name(db, id, "docx", f"CV-{id}-v{version}") if row else f"CV-{id}-v{version}.docx"
     if not row:
-        raise HTTPException(404,"Sin documento Word para esa versión.")
-    if sha256(row[0]).hexdigest()!=row[1]:
-        raise HTTPException(409,"Falló la verificación del documento.")
-    return Response(row[0],media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                    headers={"Cache-Control":"private, no-store","Content-Disposition":f'attachment; filename="{filename}"'})
+        raise HTTPException(404, "Sin documento Word para esa versión.")
+    if sha256(row[0]).hexdigest() != row[1]:
+        raise HTTPException(409, "Falló la verificación del documento.")
+    return Response(
+        row[0],
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        headers={"Cache-Control": "private, no-store", "Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.get("/jobs/{id}/versions/{version}/pdf")
-def version_pdf(id:int,version:int,preview:bool=False):
+def version_pdf(id: int, version: int, preview: bool = False):
     with closing(connect()) as db:
-        data = history.version_pdf(db,id,version)
+        data = history.version_pdf(db, id, version)
         filename = _download_name(db, id, "pdf", f"CV-{id}-v{version}")
-    disposition="inline" if preview else "attachment"
-    return Response(data,media_type="application/pdf",headers={"Cache-Control":"private, no-store",
-                    "Content-Disposition":f'{disposition}; filename="{filename}"'})
+    disposition = "inline" if preview else "attachment"
+    return Response(
+        data,
+        media_type="application/pdf",
+        headers={"Cache-Control": "private, no-store", "Content-Disposition": f'{disposition}; filename="{filename}"'},
+    )
 
 
 @router.post("/jobs/{id}/versions/{version}/promote")
@@ -104,6 +117,7 @@ def promote_version(id: int, version: int):
     from hashlib import sha256
     from pathlib import Path
     from tempfile import NamedTemporaryFile
+
     from backend import identities
     from backend.pipeline import narrative
     from backend.profile import load_profile
@@ -149,7 +163,9 @@ def promote_version(id: int, version: int):
             dict(
                 name=r["name"],
                 critical=r["kind"] == "mandatory",
-                ids=["education"] if r.get("evidence_relation") == "education" and r["status"] in ("met", "equivalent") else sorted(set(r.get("evidence_ids") or []) & selected),
+                ids=["education"]
+                if r.get("evidence_relation") == "education" and r["status"] in ("met", "equivalent")
+                else sorted(set(r.get("evidence_ids") or []) & selected),
             )
             for r in analysis.get("requirements") or []
             if r["kind"] != "contract"
@@ -181,7 +197,9 @@ def promote_version(id: int, version: int):
                resume_pdf_path=excluded.resume_pdf_path""",
             (id, json.dumps(bullet_ids), str(target)),
         )
-        from backend.mcp_cv import _resolve_email, revision as cv_revision
+        from backend.mcp_cv import _resolve_email
+        from backend.mcp_cv import revision as cv_revision
+
         full_before = db.execute("SELECT * FROM jobs WHERE id=?", (id,)).fetchone()
         old_rev = cv_revision(dict(full_before), _resolve_email(db, id, profile.model_copy(deep=True)))
         db.execute(
@@ -246,10 +264,19 @@ def set_keyword_override(id: int, body: KeywordOverride):
 
 
 @router.get("/queue")
-def queue(page: int = Query(1, ge=1, le=100000000), size: int = Query(30, ge=1, le=100),
-          status: str = "all", ats: str = "", region: str = "", tier: str = "",
-          decision: str = "", q: str = "", minimum: int = Query(0, ge=0, le=100),
-          focus: int | None = None, saved_only: bool = False):
+def queue(
+    page: int = Query(1, ge=1, le=100000000),
+    size: int = Query(30, ge=1, le=100),
+    status: str = "all",
+    ats: str = "",
+    region: str = "",
+    tier: str = "",
+    decision: str = "",
+    q: str = "",
+    minimum: int = Query(0, ge=0, le=100),
+    focus: int | None = None,
+    saved_only: bool = False,
+):
     return list_jobs(page, size, status, ats, region, tier, decision, q, minimum, focus, saved_only)
 
 
@@ -257,56 +284,64 @@ def queue(page: int = Query(1, ge=1, le=100000000), size: int = Query(30, ge=1, 
 def favorite(id: int, saved: bool):
     with closing(connect()) as db, db:
         db.execute("BEGIN IMMEDIATE")
-        if not db.execute("SELECT 1 FROM jobs j JOIN companies c ON c.id=j.company_id WHERE "
-                          + VISIBLE + " AND j.id=?", (id,)).fetchone():
+        if not db.execute("SELECT 1 FROM jobs j JOIN companies c ON c.id=j.company_id WHERE " + VISIBLE + " AND j.id=?", (id,)).fetchone():
             raise HTTPException(404, "Vacante no disponible")
         return {"changed": favorites.set_saved(db, id, saved), "saved": saved}
 
 
 @router.get("/jobs/{id}")
-def job(id:int):
+def job(id: int):
     return detail(id)
 
 
 @router.get("/jobs/{id}/pdf")
-def pdf(id:int):
+def pdf(id: int):
     with closing(connect()) as db:
-        if history.snapshot(db,id):
+        if history.snapshot(db, id):
             filename = _download_name(db, id, "pdf", f"CV-{id}")
-            return Response(history.original_pdf(db,id), media_type="application/pdf",
-                            headers={"Content-Disposition": f'inline; filename="{filename}"'})
+            return Response(
+                history.original_pdf(db, id),
+                media_type="application/pdf",
+                headers={"Content-Disposition": f'inline; filename="{filename}"'},
+            )
         filename = _download_name(db, id, "pdf", f"CV-{id}")
     if not detail(id)["pdf"]:
-        raise HTTPException(404,"CV no disponible")
-    return FileResponse(cfg.resumes_output_dir/f"{id}.pdf", media_type="application/pdf", filename=filename,
-                        content_disposition_type="inline")
+        raise HTTPException(404, "CV no disponible")
+    return FileResponse(
+        cfg.resumes_output_dir / f"{id}.pdf", media_type="application/pdf", filename=filename, content_disposition_type="inline"
+    )
 
 
 @router.put("/jobs/{id}")
-async def decide(id:int, body:Decision):
+async def decide(id: int, body: Decision):
     with closing(connect()) as db, db:
         tracking.decide_job(db, id, body.status, body.notes, cfg.resumes_output_dir, cfg.min_match_score)
-    return {"status":body.status}
+    return {"status": body.status}
 
 
 @router.post("/jobs/{id}/reevaluate")
-def reevaluate(id:int):
+def reevaluate(id: int):
     if state["running"] or state["browser"]:
         raise HTTPException(409, "Espera a que termine el ciclo actual.")
     from backend.maintenance import archive
+
     with closing(connect()) as db, db:
         db.execute("BEGIN IMMEDIATE")
         from backend.pipeline.assessment import outdated
+
         row = db.execute("SELECT llm_rationale_json FROM jobs WHERE id=?", (id,)).fetchone()
         if row and outdated(json.loads(row[0] or "{}")):
-            raise HTTPException(409,"Usa Diagnóstico para reevaluar con límite de gasto.")
-        archive(db,id,"manual")
-        changed = db.execute("""UPDATE jobs SET status='new', match_score=NULL,
+            raise HTTPException(409, "Usa Diagnóstico para reevaluar con límite de gasto.")
+        archive(db, id, "manual")
+        changed = db.execute(
+            """UPDATE jobs SET status='new', match_score=NULL,
             remote_eligible=NULL, llm_rationale_json=NULL
-            WHERE id=? AND status IN ('scored','ready_for_review')""", (id,))
+            WHERE id=? AND status IN ('scored','ready_for_review')""",
+            (id,),
+        )
         if not changed.rowcount:
             raise HTTPException(409, "Solo se pueden reevaluar vacantes evaluadas o listas.")
-    return {"status":"new"}
+    return {"status": "new"}
 
 
 @router.get("/discards")
@@ -316,25 +351,25 @@ def discards():
 
 
 @router.post("/jobs/{id}/restore")
-def restore(id:int,body:Recovery):
+def restore(id: int, body: Recovery):
     if state["running"] or state["browser"]:
-        raise HTTPException(409,"Espera a que termine el ciclo.")
+        raise HTTPException(409, "Espera a que termine el ciclo.")
     with closing(connect()) as db, db:
-        vacancies.recover(db,id,body.content_hash,body.reason)
-    return {"status":"new"}
+        vacancies.recover(db, id, body.content_hash, body.reason)
+    return {"status": "new"}
 
 
 @router.post("/jobs/{id}/revalidate")
-async def revalidate(id:int,body:Check):
+async def revalidate(id: int, body: Check):
     if state["running"] or state["browser"]:
-        raise HTTPException(409,"Espera a que termine el ciclo.")
+        raise HTTPException(409, "Espera a que termine el ciclo.")
     with closing(connect()) as db:
-        if body.action!="check":
+        if body.action != "check":
             with db:
                 db.execute("BEGIN IMMEDIATE")
-                if not db.execute("SELECT 1 FROM jobs WHERE id=? AND status NOT IN ('submitted','skipped')",(id,)).fetchone():
-                    raise HTTPException(409,"La vacante no admite cambios.")
-                vacancies.observe(db,id,body.action,datetime.now(UTC),manual=True)
-                return vacancies.availability(db,id)
+                if not db.execute("SELECT 1 FROM jobs WHERE id=? AND status NOT IN ('submitted','skipped')", (id,)).fetchone():
+                    raise HTTPException(409, "La vacante no admite cambios.")
+                vacancies.observe(db, id, body.action, datetime.now(UTC), manual=True)
+                return vacancies.availability(db, id)
         async with httpx.AsyncClient(timeout=25) as client:
-            return await vacancies.check(db,id,Poller(client))
+            return await vacancies.check(db, id, Poller(client))

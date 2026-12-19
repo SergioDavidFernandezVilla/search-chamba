@@ -12,6 +12,7 @@ from xml.etree import ElementTree
 from backend.pipeline import ghost_filter as ghost
 from backend.pipeline.ghost_filter import clean
 from backend.settings import settings
+
 from . import Job
 
 REGION = re.compile(r"\b(mx|m\xe9xico|mexico|latam|latin america|am[e\xe9]rica latina)\b", re.I)
@@ -24,8 +25,7 @@ def regional(job):
 def board_candidate(board, job, policy):
     row = dict(job.model_dump(), company=board.name, board_token=board.board_token)
     url = urlsplit(job.url)
-    return (regional(job) and ghost.target(job.title) and url.scheme == "https"
-            and url.hostname and not ghost.blocked(row, policy))
+    return regional(job) and ghost.target(job.title) and url.scheme == "https" and url.hostname and not ghost.blocked(row, policy)
 
 
 ALGOLIA = "https://hn.algolia.com/api/v1/search_by_date"
@@ -46,21 +46,39 @@ async def board_jobs(p, board):
     token = board.board_token
     if board.ats == "recruitee":
         data = await p.get(f"https://{token}.recruitee.com/api/offers/")
-        return [Job(external_id=str(r["id"]), title=r["title"],
-                    url=r.get("careers_apply_url") or r["careers_url"],
-                    location="; ".join(filter(None, [fields(r, "location", "city", "country"),
-                        *(fields(loc, "name", "city", "country") for loc in r.get("locations") or [])])),
-                    description=fields(r, "description", "requirements"),
-                    published_at=timestamp(r.get("published_at")))
-                for r in data["offers"] if r.get("status", "published") == "published"]
+        return [
+            Job(
+                external_id=str(r["id"]),
+                title=r["title"],
+                url=r.get("careers_apply_url") or r["careers_url"],
+                location="; ".join(
+                    filter(
+                        None,
+                        [
+                            fields(r, "location", "city", "country"),
+                            *(fields(loc, "name", "city", "country") for loc in r.get("locations") or []),
+                        ],
+                    )
+                ),
+                description=fields(r, "description", "requirements"),
+                published_at=timestamp(r.get("published_at")),
+            )
+            for r in data["offers"]
+            if r.get("status", "published") == "published"
+        ]
     if board.ats == "pinpoint":
         data = await p.get(f"https://{token}.pinpointhq.com/postings.json")
-        return [Job(external_id=str(r["id"]), title=r["title"], url=r["url"],
-                    location=fields(r, "workplace_type") + " " + fields(
-                        r.get("location") or {}, "name", "city", "country"),
-                    description=fields(r, "description", "key_responsibilities",
-                                       "skills_knowledge_expertise", "benefits"),
-                    published_at=timestamp(r.get("published_at"))) for r in data["data"]]
+        return [
+            Job(
+                external_id=str(r["id"]),
+                title=r["title"],
+                url=r["url"],
+                location=fields(r, "workplace_type") + " " + fields(r.get("location") or {}, "name", "city", "country"),
+                description=fields(r, "description", "key_responsibilities", "skills_knowledge_expertise", "benefits"),
+                published_at=timestamp(r.get("published_at")),
+            )
+            for r in data["data"]
+        ]
     xml = await p.get(f"https://{token}.teamtailor.com/jobs.rss", rss=True)
     try:
         items = ElementTree.fromstring(xml).findall(".//item")
@@ -72,18 +90,22 @@ async def board_jobs(p, board):
         if item.findtext("remoteStatus") == "fully":
             places.insert(0, "Remote")
         date = item.findtext("pubDate")
-        jobs.append(Job(external_id=item.findtext("guid") or item.findtext("link"),
-                        title=item.findtext("title"), url=item.findtext("link"),
-                        location=", ".join(dict.fromkeys(places)),
-                        description=item.findtext("description") or "",
-                        published_at=parsedate_to_datetime(date) if date else None))
+        jobs.append(
+            Job(
+                external_id=item.findtext("guid") or item.findtext("link"),
+                title=item.findtext("title"),
+                url=item.findtext("link"),
+                location=", ".join(dict.fromkeys(places)),
+                description=item.findtext("description") or "",
+                published_at=parsedate_to_datetime(date) if date else None,
+            )
+        )
     return jobs
 
 
 async def hiring(p):
     stories = await p.get(ALGOLIA, tags="story,author_whoishiring", hitsPerPage=10)
-    thread = next((s["objectID"] for s in stories["hits"]
-                   if s["title"].startswith("Ask HN: Who is hiring?")), None)
+    thread = next((s["objectID"] for s in stories["hits"] if s["title"].startswith("Ask HN: Who is hiring?")), None)
     if not thread:
         return
     for page in range(2):
@@ -97,13 +119,23 @@ async def hiring(p):
             if not sep or not company.strip() or not title.strip():
                 continue
             links = [html.unescape(x) for x in re.findall(r'href="([^"]+)"', body)]
-            url = next((x for x in links if x.startswith("https://") and re.search(
-                r"jobs?|careers?|apply|greenhouse|lever\.co|ashbyhq", x, re.I)), None)
+            url = next(
+                (x for x in links if x.startswith("https://") and re.search(r"jobs?|careers?|apply|greenhouse|lever\.co|ashbyhq", x, re.I)),
+                None,
+            )
             if not url or not urlsplit(url).hostname:
                 continue
-            yield company.strip(), Job(external_id=row["objectID"], title=title.strip(),
-                location=title.strip(), description=clean(body), url=url,
-                published_at=row["created_at"])
+            yield (
+                company.strip(),
+                Job(
+                    external_id=row["objectID"],
+                    title=title.strip(),
+                    location=title.strip(),
+                    description=clean(body),
+                    url=url,
+                    published_at=row["created_at"],
+                ),
+            )
         if not data["hits"] or page + 1 >= data["nbPages"]:
             break
 
@@ -132,7 +164,14 @@ async def remotive_data(p):
 async def remotive(p):
     data = await remotive_data(p)
     for r in data["jobs"][:50]:
-        yield r["company_name"], Job(external_id=str(r["id"]), title=r["title"],
-            url=r["url"], location=r.get("candidate_required_location") or "Remote",
-            description="Fuente: Remotive\n" + (r.get("description") or ""),
-            published_at=timestamp(r["publication_date"]))
+        yield (
+            r["company_name"],
+            Job(
+                external_id=str(r["id"]),
+                title=r["title"],
+                url=r["url"],
+                location=r.get("candidate_required_location") or "Remote",
+                description="Fuente: Remotive\n" + (r.get("description") or ""),
+                published_at=timestamp(r["publication_date"]),
+            ),
+        )

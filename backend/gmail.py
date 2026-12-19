@@ -1,11 +1,12 @@
 """Local OAuth for a desktop client. Only GET requests are made to the Gmail API."""
+
 import argparse
 import base64
 import hashlib
 import json
 import os
-import secrets
 import re
+import secrets
 import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -35,18 +36,25 @@ def account_files(account):
     config, primary = files()
     if account == "primary":
         return config, primary
-    return config, primary.parent / "gmail-accounts" / ("token-"+account+".json")
+    return config, primary.parent / "gmail-accounts" / ("token-" + account + ".json")
 
 
 def accounts():
     root = files()[1].parent / "gmail-accounts"
-    return ["primary"] + sorted(p.stem[6:] for p in root.glob("token-*.json")
-        if p.is_file() and not p.is_symlink() and ACCOUNT.fullmatch(p.stem[6:]) and p.stem[6:]!="primary")
+    return ["primary"] + sorted(
+        p.stem[6:]
+        for p in root.glob("token-*.json")
+        if p.is_file() and not p.is_symlink() and ACCOUNT.fullmatch(p.stem[6:]) and p.stem[6:] != "primary"
+    )
 
 
 def address(client, bearer):
-    return client.get(MESSAGES.rsplit("/",1)[0]+"/profile",
-        headers={"Authorization":"Bearer "+bearer}).raise_for_status().json()["emailAddress"].lower()
+    return (
+        client.get(MESSAGES.rsplit("/", 1)[0] + "/profile", headers={"Authorization": "Bearer " + bearer})
+        .raise_for_status()
+        .json()["emailAddress"]
+        .lower()
+    )
 
 
 def calendar_files():
@@ -84,7 +92,7 @@ def check_scope(data, scope=SCOPE):
 
 
 def authorize(calendar=False, account="primary"):
-    if calendar and account!="primary":
+    if calendar and account != "primary":
         raise SetupError("Calendar usa su propia autorización.")
     config, path = calendar_files() if calendar else account_files(account)
     scope = CALENDAR if calendar else SCOPE
@@ -112,10 +120,19 @@ def authorize(calendar=False, account="primary"):
 
     with HTTPServer(("127.0.0.1", 0), Callback) as server:
         redirect = f"http://127.0.0.1:{server.server_port}/"
-        url = "https://accounts.google.com/o/oauth2/v2/auth?" + urlencode(dict(
-            client_id=client["client_id"], redirect_uri=redirect, response_type="code",
-            scope=scope, state=state, access_type="offline", prompt="select_account consent",
-            code_challenge=challenge, code_challenge_method="S256"))
+        url = "https://accounts.google.com/o/oauth2/v2/auth?" + urlencode(
+            dict(
+                client_id=client["client_id"],
+                redirect_uri=redirect,
+                response_type="code",
+                scope=scope,
+                state=state,
+                access_type="offline",
+                prompt="select_account consent",
+                code_challenge=challenge,
+                code_challenge_method="S256",
+            )
+        )
         if not webbrowser.open(url):
             print(url)
         deadline = time.monotonic() + 180
@@ -124,25 +141,26 @@ def authorize(calendar=False, account="primary"):
             server.handle_request()
     if not codes or not codes[0]:
         raise SetupError("Autorización cancelada o vencida. Reintenta y acepta en menos de 3 minutos.")
-    response = httpx.post(TOKEN, data=dict(client, grant_type="authorization_code", code=codes[0],
-                                          code_verifier=verifier, redirect_uri=redirect), timeout=20)
+    response = httpx.post(
+        TOKEN, data=dict(client, grant_type="authorization_code", code=codes[0], code_verifier=verifier, redirect_uri=redirect), timeout=20
+    )
     data = response.raise_for_status().json()
     check_scope(data, scope)
-    if not calendar and account!="primary":
+    if not calendar and account != "primary":
         with httpx.Client(timeout=15) as session:
-            email = address(session,data["access_token"])
-        if path.exists() and json.loads(path.read_text(encoding="utf8")).get("email")!=email:
+            email = address(session, data["access_token"])
+        if path.exists() and json.loads(path.read_text(encoding="utf8")).get("email") != email:
             raise SetupError("Esta etiqueta pertenece a otra cuenta. Usa otra etiqueta.")
-        path.parent.mkdir(mode=0o700,exist_ok=True)
+        path.parent.mkdir(mode=0o700, exist_ok=True)
     temp = path.with_suffix(".tmp")
     saved = dict(client_id=client["client_id"], refresh_token=data["refresh_token"])
-    if not calendar and account!="primary":
-        saved["email"]=email
-    token=json.dumps(saved)
+    if not calendar and account != "primary":
+        saved["email"] = email
+    token = json.dumps(saved)
     with os.fdopen(os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as stream:
         stream.write(token)
     temp.replace(path)
-    print(("Calendar" if calendar else "Gmail")+" conectado en modo de solo lectura.")
+    print(("Calendar" if calendar else "Gmail") + " conectado en modo de solo lectura.")
 
 
 def access(client, calendar=False, account="primary"):
@@ -151,8 +169,9 @@ def access(client, calendar=False, account="primary"):
     token = json.loads(saved.read_text(encoding="utf8"))
     if token["client_id"] != config["client_id"]:
         raise ValueError("Cliente distinto")
-    result = client.post(TOKEN, data=dict(config, grant_type="refresh_token",
-                                         refresh_token=token["refresh_token"])).raise_for_status().json()
+    result = (
+        client.post(TOKEN, data=dict(config, grant_type="refresh_token", refresh_token=token["refresh_token"])).raise_for_status().json()
+    )
     check_scope(result, CALENDAR if calendar else SCOPE)
     return result["access_token"]
 
@@ -168,7 +187,7 @@ if __name__ == "__main__":
             credentials(calendar_files()[0] if args.calendar else files()[0])
             print("Cliente OAuth de escritorio detectado. Formato correcto.")
         else:
-            authorize(args.calendar,args.account)
+            authorize(args.calendar, args.account)
     except SetupError as exc:
         raise SystemExit(str(exc)) from None
     except httpx.HTTPStatusError as exc:

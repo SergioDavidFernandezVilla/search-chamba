@@ -1,4 +1,5 @@
 """CV quality checks. Reports contain identifiers and diagnostics, never extracted text."""
+
 import hashlib
 import re
 import unicodedata
@@ -10,6 +11,7 @@ from pypdf import PdfReader
 def excluded_link(url):
     """Only filter resume links. Keep the profile intact for other uses."""
     from backend.settings import settings
+
     excluded = getattr(settings, "cv_excluded_domains", "") or ""
     try:
         host = (urlsplit(url if "://" in url else "//" + url).hostname or "").lower().rstrip(".")
@@ -37,29 +39,30 @@ def achievements(cv):
 
 
 def evidence(requirements):
-    return [set(r["evidence_ids"]) for r in requirements
-            if r["kind"] == "mandatory" and r["status"] in ("met", "equivalent")
-            and r.get("evidence_relation") != "education"]
+    return [
+        set(r["evidence_ids"])
+        for r in requirements
+        if r["kind"] == "mandatory" and r["status"] in ("met", "equivalent") and r.get("evidence_relation") != "education"
+    ]
 
 
 def optimize(cv, profile, requirements):
     """Restore omitted evidence from the verified source without rewriting facts."""
     selected = {b.id for b in achievements(cv)}
     groups = evidence(requirements)
-    available = {b.id:b for b in achievements(profile)}
+    available = {b.id: b for b in achievements(profile)}
     for ids in sorted(groups, key=len):
         if ids & selected:
             continue
         options = ids & available.keys()
         if not options:
-            raise InvalidCV({"errors":["Falta evidencia verificada para un requisito crítico."]})
-        selected.add(min(options, key=lambda k: (
-            -sum(k in g and not g & selected for g in groups), available[k].priority, k)))
+            raise InvalidCV({"errors": ["Falta evidencia verificada para un requisito crítico."]})
+        selected.add(min(options, key=lambda k: (-sum(k in g and not g & selected for g in groups), available[k].priority, k)))
     critical = set().union(*groups)
     relevant = {i for r in requirements for i in r["evidence_ids"]}
     for attr in ("experiences", "projects"):
         blocks = getattr(cv, attr)
-        existing = {g.id:g for g in blocks}
+        existing = {g.id: g for g in blocks}
         for source in getattr(profile, attr):
             additions = [b for b in source.bullets if b.verified and b.id in selected]
             if not additions:
@@ -83,8 +86,11 @@ def removable(cv, requirements, preferred=()):
     groups = evidence(requirements)
     options = [b for b in bullets if all(g & (ids - {b.id}) for g in groups)]
     relevant = {i for r in requirements for i in r["evidence_ids"]}
-    return max(reversed(options), key=lambda b: (b.id not in relevant, b.id not in preferred, b.priority, len(b.text)),
-               default=None) if len(ids)>1 else None
+    return (
+        max(reversed(options), key=lambda b: (b.id not in relevant, b.id not in preferred, b.priority, len(b.text)), default=None)
+        if len(ids) > 1
+        else None
+    )
 
 
 def digest(path):
@@ -95,15 +101,14 @@ def validate_pdf(path, cv, requirements, *, check_position=False):
     try:
         reader = PdfReader(path)
         if len(reader.pages) != 1:
-            raise InvalidCV({"errors":["El CV debe tener exactamente una página."]})
+            raise InvalidCV({"errors": ["El CV debe tener exactamente una página."]})
         text = reader.pages[0].extract_text() or ""
     except InvalidCV:
         raise
     except Exception:
-        raise InvalidCV({"errors":["No se pudo leer el PDF generado."]}) from None
+        raise InvalidCV({"errors": ["No se pudo leer el PDF generado."]}) from None
     report = inspect_text(text, cv, requirements)
-    if check_position and any(compact(value) not in compact(text)
-                              for value in (cv.personal["headline"], cv.summary)):
+    if check_position and any(compact(value) not in compact(text) for value in (cv.personal["headline"], cv.summary)):
         report["errors"].append("No se pudo leer el titular o resumen de la especialidad.")
     report["sha256"] = digest(path)
     if report["errors"]:
@@ -127,13 +132,18 @@ def inspect_text(text, cv, requirements):
             continue
         try:
             parsed = urlsplit(url)
-            valid = (parsed.scheme=="https" and parsed.hostname and "." in parsed.hostname
-                     and not parsed.username and not re.search(r"\s", url)
-                     and url[8:] in "".join(text.split()))
+            valid = (
+                parsed.scheme == "https"
+                and parsed.hostname
+                and "." in parsed.hostname
+                and not parsed.username
+                and not re.search(r"\s", url)
+                and url[8:] in "".join(text.split())
+            )
         except ValueError:
             valid = False
         if not valid:
-            errors.append("Enlace inválido o no visible: "+key+".")
+            errors.append("Enlace inválido o no visible: " + key + ".")
     headings = ["Summary", "Technical skills"]
     if cv.experiences:
         headings.append("Experience")
@@ -153,7 +163,7 @@ def inspect_text(text, cv, requirements):
     cursor = 0
     for b in bullets:
         key = compact(b.text)
-        if not key or key in seen or (len(key)>20 and body.count(key)>1):
+        if not key or key in seen or (len(key) > 20 and body.count(key) > 1):
             errors.append("Hay logros vacíos o repetidos.")
         seen.add(key)
         index = body.find(key, cursor)
@@ -162,12 +172,12 @@ def inspect_text(text, cv, requirements):
         else:
             visible.add(b.id)
             cursor = index + len(key)
-        if len(b.text.split())>38:
-            warnings.append("Acorta el logro "+b.id+".")
+        if len(b.text.split()) > 38:
+            warnings.append("Acorta el logro " + b.id + ".")
         if re.match(r"^(responsible for|helped|worked on|assisted with)\b", b.text, re.I):
-            warnings.append("Precisa tu contribución en "+b.id+".")
+            warnings.append("Precisa tu contribución en " + b.id + ".")
         if re.search(r"\b([a-z]{3,})\s+\1\b|\b(?:has|have) (?:builted|develop|create|implement)\b", b.text, re.I):
-            warnings.append("Revisa la redacción en inglés de "+b.id+".")
+            warnings.append("Revisa la redacción en inglés de " + b.id + ".")
     if not visible:
         errors.append("No hay logros verificables legibles.")
     if not any(re.search(r"\d+(?:[.,]\d+)?\s*(?:%|ms\b|users\b|requests\b|hours\b|x\b)", b.text, re.I) for b in bullets):
@@ -185,15 +195,19 @@ def inspect_text(text, cv, requirements):
         if r["kind"] == "contract":
             continue
         found = sorted(set(r["evidence_ids"]) & visible)
-        if r.get("evidence_relation")=="education" and r["status"] in ("met","equivalent"):
+        if r.get("evidence_relation") == "education" and r["status"] in ("met", "equivalent"):
             found = ["education"] if compact(cv.education) and compact(cv.education) in body else []
         critical = r["kind"] == "mandatory"
         if critical and not found:
             errors.append("El CV no cubre todos los requisitos críticos.")
         matrix.append(dict(name=r["name"], critical=critical, ids=found))
-    return dict(errors=list(dict.fromkeys(errors)), warnings=warnings, matrix=matrix,
-                pages=1, words=len(text.split()), achievements=len(visible),
-                skills=len(skills), covered=sum(bool(m["ids"]) for m in matrix))
-
-
-
+    return dict(
+        errors=list(dict.fromkeys(errors)),
+        warnings=warnings,
+        matrix=matrix,
+        pages=1,
+        words=len(text.split()),
+        achievements=len(visible),
+        skills=len(skills),
+        covered=sum(bool(m["ids"]) for m in matrix),
+    )

@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from fastapi import HTTPException
+
 from backend import history, job_queries, migrations, preferences
 from backend.dynamic import fingerprint
 from backend.pipeline import assessment, ghost_filter

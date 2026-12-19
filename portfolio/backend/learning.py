@@ -1,4 +1,5 @@
 """Aggregate outcome signals without loading application notes, profiles or PDFs."""
+
 from collections import defaultdict
 from datetime import UTC, datetime
 
@@ -46,10 +47,12 @@ def adjustment(group, total):
     n, rest = group["total"], total["total"] - group["total"]
     if min(n, rest) < MIN_GROUP or total["interviews"] + total["offers"] - total["both"] < MIN_POSITIVES:
         return None
+
     def value(row):
         # An offer without a recorded interview is still a positive outcome.
         return row["interviews"] + 2 * row["offers"] - row["both"]
-    diff = value(group)/n - (value(total)-value(group))/rest
+
+    diff = value(group) / n - (value(total) - value(group)) / rest
     reliability = min(n, rest) / (min(n, rest) + MIN_GROUP)
     return max(-5, min(5, round(20 * diff * reliability)))
 
@@ -57,10 +60,9 @@ def adjustment(group, total):
 def report(db, days=180, now=None):
     now = now or datetime.now(UTC)
     overall = counts()
-    dimensions = {key:defaultdict(counts) for key in ("track","ats","band")}
+    dimensions = {key: defaultdict(counts) for key in ("track", "ats", "band")}
     recent = withdrawn = legacy = 0
-    for age, track, ats, score, response, interview, offer, latest, old in db.execute(
-            QUERY, {"now":now.isoformat()}):
+    for age, track, ats, score, response, interview, offer, latest, old in db.execute(QUERY, {"now": now.isoformat()}):
         if age is None or age < 0 or (days and age > days):
             continue
         if latest == "withdrawn" and not (interview or offer):
@@ -70,8 +72,12 @@ def report(db, days=180, now=None):
             recent += 1
             continue
         legacy += old
-        for row in (overall, dimensions["track"][track or "unknown"],
-                    dimensions["ats"][ats or "unknown"], dimensions["band"][score_band(score)]):
+        for row in (
+            overall,
+            dimensions["track"][track or "unknown"],
+            dimensions["ats"][ats or "unknown"],
+            dimensions["band"][score_band(score)],
+        ):
             row["total"] += 1
             row["responses"] += response
             row["interviews"] += interview
@@ -79,10 +85,19 @@ def report(db, days=180, now=None):
             row["both"] += interview * offer
     groups = {}
     for dimension, buckets in dimensions.items():
-        known = {k:overall[k]-buckets.get("unknown",{}).get(k,0) for k in overall}
+        known = {k: overall[k] - buckets.get("unknown", {}).get(k, 0) for k in overall}
         groups[dimension] = [
-            dict(key=key, **stats, delta=adjustment(stats, known) if key!="unknown" else None)
-            for key, stats in sorted(buckets.items(), key=lambda pair:(-pair[1]["total"],pair[0]))
+            dict(key=key, **stats, delta=adjustment(stats, known) if key != "unknown" else None)
+            for key, stats in sorted(buckets.items(), key=lambda pair: (-pair[1]["total"], pair[0]))
         ]
-    return dict(days=days, maturity=MATURITY, minimum=MIN_GROUP, positives=MIN_POSITIVES,
-                overall=overall, groups=groups, recent=recent, withdrawn=withdrawn, legacy=legacy)
+    return dict(
+        days=days,
+        maturity=MATURITY,
+        minimum=MIN_GROUP,
+        positives=MIN_POSITIVES,
+        overall=overall,
+        groups=groups,
+        recent=recent,
+        withdrawn=withdrawn,
+        legacy=legacy,
+    )

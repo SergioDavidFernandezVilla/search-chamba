@@ -1,13 +1,13 @@
 """Read-only projections for assistants. Never serialize an entire database row."""
 
+import json
+import re
+import sqlite3
 from collections import Counter
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime, timedelta
 from functools import wraps
-import json
-import re
-import sqlite3
-from typing import Annotated, Literal, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import Field
 

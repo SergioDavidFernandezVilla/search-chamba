@@ -1,29 +1,28 @@
 """Local independent extraction and native Word generation. Never persist extracted contact data in reports."""
 
-from hashlib import sha256
-from io import BytesIO
 import math
 import os
-from pathlib import Path
 import re
-import subprocess
 import shutil
-from tempfile import TemporaryDirectory
+import subprocess
 import sys
-from threading import Lock
 import unicodedata
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Lock
 
-from .cv_quality import excluded_link
+import pymupdf
 from docx import Document
 from docx.opc.constants import RELATIONSHIP_TYPE
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
 from pdfminer.high_level import extract_text
-import pymupdf
 
 from .assistant_cv import contact_line, experience_parts, link_items, localized_category, localized_languages
-from .cv_quality import compact
+from .cv_quality import compact, excluded_link
 
 PDF_LOCK = Lock()
 LIGATURE_RX = re.compile(r"[\ufb00-\ufb06]")
@@ -98,6 +97,7 @@ def _add_hyperlink(paragraph, url, label, *, size_pt=None, bold=False, color="16
 def paginate_docx(content):
     """Render locally with an isolated office profile. Never mistake an estimate for a measurement."""
     from backend.settings import settings
+
     engine = os.environ.get("CHAMBA_SOFFICE") or getattr(settings, "chamba_soffice", "") or shutil.which("soffice")
     if engine and not Path(engine).is_absolute():
         engine = str((Path(__file__).resolve().parents[2] / engine).resolve())
@@ -109,9 +109,21 @@ def paginate_docx(content):
             source = root / "resume.docx"
             source.write_bytes(content)
             subprocess.run(
-                [engine, "-env:UserInstallation=" + (root / "profile").as_uri(),
-                 "--headless", "--norestore", "--convert-to", "pdf", "--outdir", str(root), str(source)],
-                timeout=45, check=True, capture_output=True, cwd=root,
+                [
+                    engine,
+                    "-env:UserInstallation=" + (root / "profile").as_uri(),
+                    "--headless",
+                    "--norestore",
+                    "--convert-to",
+                    "pdf",
+                    "--outdir",
+                    str(root),
+                    str(source),
+                ],
+                timeout=45,
+                check=True,
+                capture_output=True,
+                cwd=root,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
             with PDF_LOCK, pymupdf.open(root / "resume.pdf") as doc:
@@ -260,9 +272,9 @@ def _tika_text(pdf):
                 pass
     if jar and Path(jar).is_file():
         try:
-            return subprocess.run(
-                [java, "-jar", jar, "--text", "-"], input=pdf, capture_output=True, timeout=20, check=True
-            ).stdout.decode("utf8", "replace")
+            return subprocess.run([java, "-jar", jar, "--text", "-"], input=pdf, capture_output=True, timeout=20, check=True).stdout.decode(
+                "utf8", "replace"
+            )
         except (OSError, subprocess.SubprocessError):
             return None
     return None

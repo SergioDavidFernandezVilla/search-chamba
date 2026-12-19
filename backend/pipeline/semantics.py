@@ -59,7 +59,7 @@ def words(text):
 
 
 def verify(req, ids, facts, technologies, companions=()):
-    from .ats3 import positive, compatible
+    from .ats3 import compatible, positive
 
     label = normalize(req.name)
     quote = normalize(req.quote)

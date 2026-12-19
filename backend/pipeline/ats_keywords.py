@@ -1,12 +1,13 @@
 """Deterministic vocabulary scan. Count a concept once, regardless of repetitions."""
 
-from collections import Counter
 import re
+from collections import Counter
+
 from . import taxonomy
-from .assessment import TECH, SEP, ALIASES, alternatives, versionless
+from .assessment import ALIASES, SEP, TECH, alternatives, versionless
 from .ats3 import DOMAIN_RX, positive
+from .ghost_filter import blocks, clean
 from .semantics import normalize
-from .ghost_filter import clean, blocks
 
 # Closed vocabulary: never echo arbitrary text or instructions from an external job.
 PHRASES = taxonomy.phrase_pattern()
