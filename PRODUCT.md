@@ -16,7 +16,7 @@ Sincronizar, evaluar, revisar PDF y borradores, abrir Chromium y registrar decis
 ## Brand Commitments
 Minimalismo, legibilidad en claro y oscuro. Diseño delegado directamente en código.
 ## Evidence on Hand
-SQLite local y datos de tres ATS. No inventar puntuaciones ni disponibilidad.
+SQLite local y datos de ocho ATS y cinco feeds. No inventar puntuaciones ni disponibilidad.
 ## Product Principles
 Separar compatibilidad técnica y elegibilidad. Mostrar incertidumbre.
 ## Accessibility & Inclusion

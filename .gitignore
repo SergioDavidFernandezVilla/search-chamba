@@ -42,5 +42,6 @@ calendar-token.tmp
 
 gmail-accounts/
 /docs/*
+!/docs/phases.md
 config/blocklist.yaml
 config/blocklist.tmp
