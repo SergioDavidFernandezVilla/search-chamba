@@ -93,7 +93,11 @@ def check_scope(data, scope=SCOPE):
 
 def _dpapi_call(raw: bytes, *, protect: bool) -> bytes:
     import ctypes
+    import sys
     from ctypes import wintypes
+
+    if sys.platform != "win32":
+        raise OSError("Windows DPAPI solo está disponible en Windows.")
 
     class DataBlob(ctypes.Structure):
         _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
