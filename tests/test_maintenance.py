@@ -141,6 +141,7 @@ class Maintenance(unittest.IsolatedAsyncioTestCase):
         async with httpx.AsyncClient(transport=httpx.MockTransport(reply)) as client:
             result = await m.rescore(self.db, rows, client, 2, lambda msg: None, self.cfg)
         self.assertEqual(result, {"actualizadas": 1})
+        self.assertIn("ats3", json.loads(self.candidates()[0]["llm_rationale_json"]))
         self.assertEqual([r["match_score"] for r in self.candidates()], [82, 81])
         self.assertEqual(self.db.execute("SELECT count(*) FROM assessment_history").fetchone()[0], 3)
         self.assertIsNone(m.pending(self.db, 1, m.revision(rows[0])))

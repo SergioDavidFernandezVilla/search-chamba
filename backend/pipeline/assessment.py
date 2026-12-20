@@ -123,9 +123,11 @@ def assessment(analysis):
     }
 
 
-def outdated(analysis):
+def outdated(analysis, profile_revision=None):
     from backend.history import VERSION
 
+    if profile_revision is not None and analysis.get("profile_revision") != profile_revision:
+        return True
     return not isinstance(analysis.get("requirements"), list) or analysis.get("algorithm", VERSION) != VERSION
 
 

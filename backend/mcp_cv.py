@@ -73,7 +73,9 @@ def context(db, key):
     job = dict(db.execute("SELECT * FROM jobs WHERE id=?", (key,)).fetchone())
     profile = _resolve_email(db, key, load_profile())
     analysis = json.loads(job["llm_rationale_json"] or "{}")
-    if not analysis.get("requirements") or analysis.get("profile_revision") != fingerprint(profile):
+    from backend.pipeline.assessment import outdated
+
+    if not analysis.get("requirements") or outdated(analysis, fingerprint(profile)):
         raise LookupError("Actualiza la evaluación con el perfil actual antes de generar el CV.")
     return job, profile, analysis
 
