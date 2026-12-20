@@ -116,3 +116,9 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(result["groups"][0]["fast_rejected"], 0)
         self.assertEqual(result["calibration"][0]["interviews"], 1)
         self.assertEqual(result["calibration"][0]["n"], 1)
+
+    def test_combined_test_count_is_not_duplicated(self):
+        bullet = SimpleNamespace(id="project", es=None, text="Wrote 36 unit and integration tests in Python.")
+        self.assertEqual(mcp_cv.spanish_project_line(bullet, []), "Escribí 36 pruebas unitarias y de integración con Python.")
+        bullet.text = "Wrote 30 unit and 6 integration tests in Python."
+        self.assertIsNone(mcp_cv.spanish_project_line(bullet, []))
