@@ -292,6 +292,18 @@ def preview_cv(
                 for b in g.bullets
                 if b.verified
             }
+            # Explore verified project evidence even when every parent omitted it.
+            for project in profile.projects:
+                if project.confidential:
+                    continue
+                for bullet in project.bullets:
+                    if bullet.id not in facts_map or bullet.id in sources:
+                        continue
+                    wording = bullet.es if pool[best].language == "es" else ""
+                    if wording is None or len(wording) > 520:
+                        continue
+                    if any(bullet.id in r["evidence_ids"] for r in reqs) or any(ats4.literal(wording or bullet.text, t) for t in targets):
+                        sources[bullet.id] = (None, Line(id=bullet.id, wording=wording))
             while sources and len(ordered) < len(pool[best].bullets):
                 chosen = max(
                     sources,
@@ -361,16 +373,14 @@ def preview_cv(
                 try:
                     _, full_report, _, _ = build(job, profile, analysis, draft_map[idx], weights, browser=browser, full_check=True)
                     variants[idx]["report"] = public_report(full_report)
-                    rkey = ats4.rank(full_report)
+                    rkey = final_rank(idx)
                     if verified_rank is None or rkey > verified_rank:
                         verified_rank = rkey
                         verified_best = idx
-                    if full_report["ats"]["document_pass"]:
-                        break
                 except LookupError as exc:
                     variants[idx]["validation_error"] = str(exc)
                     continue
-            best = verified_best if verified_rank and verified_rank[0] else None
+            best = verified_best if verified_rank and verified_rank[0][0] else None
         return best, variants
 
     if use_shared_browser:
