@@ -317,6 +317,14 @@ class ATSApiAndPromotionTests(unittest.IsolatedAsyncioTestCase):
                 headers={"X-Chamba": "1"},
                 base_url="http://testserver",
             ) as client:
+                from backend.mcp_cv_reports import revision, revisions
+
+                with closing(fake_connect()) as conn:
+                    job = dict(conn.execute("SELECT * FROM jobs WHERE id=1").fetchone())
+                legacy = revision(job, profile, legacy=True)
+                self.assertIn(legacy, revisions(job, profile))
+                self.assertNotIn(legacy, revisions(dict(job, title="Changed"), profile))
+
                 # Keyword override works on scored job.
                 ov = await client.put("/jobs/1/keyword-overrides", json={"term": "ci/cd", "kind": "ignored"})
                 self.assertEqual(ov.status_code, 200)

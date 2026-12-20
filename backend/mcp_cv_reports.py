@@ -42,7 +42,7 @@ def _resolve_email(db, job_id, profile):
     return profile
 
 
-def revision(job, profile):
+def revision(job, profile, *, legacy=False):
     # Include contact fields and links too, without sending them to the assistant.
     # Exclude keyword_overrides so classifying review terms recalculates metrics without staling saved PDFs.
     value = [
@@ -53,9 +53,17 @@ def revision(job, profile):
         job["description"],
         job["location"],
         job["status"],
-        _rationale_without_overrides(job["llm_rationale_json"]),
+        job["llm_rationale_json"] if legacy else _rationale_without_overrides(job["llm_rationale_json"]),
     ]
     return sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def revisions(job, profile):
+    valid = {revision(job, profile)}
+    data = json.loads(job["llm_rationale_json"] or "{}")
+    if "keyword_overrides" not in data and "cv_report" not in data:
+        valid.add(revision(job, profile, legacy=True))
+    return valid
 
 
 def refresh_report(db, job, profile, item, packet):
@@ -118,7 +126,7 @@ def reports(db, job_id):
         return []
     try:
         profile = _resolve_email(db, job_id, load_profile())
-        current = revision(job, profile)
+        current = revisions(job, profile)
     except (OSError, ValueError):
         current = None
     results = [
@@ -126,7 +134,7 @@ def reports(db, job_id):
             **json.loads(r["report"]),
             version=r["id"],
             created_at=r["created_at"],
-            stale=r["revision"] != current,
+            stale=not current or r["revision"] not in current,
             reviewer=r["reviewer"],
             review=json.loads(r["critique"] or "null"),
             sent_format=r["format"],
@@ -139,7 +147,8 @@ def reports(db, job_id):
         want_hash = _overrides_hash(analysis_overrides)
         for item, row in zip(results, rows, strict=True):
             ats = item.get("ats") or {}
-            if item.get("semantic_version") != ats4.VERSION or ats.get("overrides_hash") != want_hash:
+            old_fit = (item.get("diagnosis") or {}).get("version") == 6
+            if old_fit or item.get("semantic_version") != ats4.VERSION or ats.get("overrides_hash") != want_hash:
                 refresh_report(db, job, profile, item, row["packet"])
                 if "ats" in item and isinstance(item["ats"], dict):
                     item["ats"]["overrides_hash"] = want_hash

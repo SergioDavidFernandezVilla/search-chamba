@@ -154,10 +154,11 @@ def promote_version(id: int, version: int):
         profile = load_profile()
         from backend.mcp_cv import _resolve_email
         from backend.mcp_cv import revision as cv_revision
+        from backend.mcp_cv_reports import revisions
 
         full_before = db.execute("SELECT * FROM jobs WHERE id=?", (id,)).fetchone()
-        old_rev = cv_revision(dict(full_before), _resolve_email(db, id, profile.model_copy(deep=True)))
-        if ver["revision"] != old_rev:
+        old_rev = ver["revision"]
+        if old_rev not in revisions(dict(full_before), _resolve_email(db, id, profile.model_copy(deep=True))):
             raise HTTPException(409, "Cambió el perfil o la evaluación. Regenera el CV antes de promoverlo.")
         bullet_ids = list(report.get("bullet_ids") or [])
         fps = narrative.fingerprints(profile)
