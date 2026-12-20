@@ -30,6 +30,12 @@ class Backups(unittest.TestCase):
                            VALUES(1,'a','Backend','url','description','hash','2026-01-01')""")
                 db.execute("INSERT INTO applications(job_id,resume_pdf_path,notes) VALUES(1,'old','saved')")
             create(archive, cfg, cfg.companies_config_path)
+        (root / "1.pdf").unlink()
+        incomplete = root / "missing.zip"
+        create(incomplete, cfg, cfg.companies_config_path)
+        with self.assertRaisesRegex(ValueError, "Falta"):
+            restore(incomplete, target)
+        self.assertFalse(target.exists())
         restore(archive, target)
         self.assertEqual((target / "resumes/1.pdf").read_bytes(), b"test")
         self.assertEqual((target / "master_profile.yaml").read_text(), "name: example")
@@ -50,3 +56,20 @@ class Backups(unittest.TestCase):
         with self.assertRaises(ValueError):
             restore(archive, root / "other")
         self.assertFalse((root / "other").exists())
+
+    def test_publish_rollback(self):
+        from unittest.mock import Mock
+
+        from backend.pdf_store import publish
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        target, staged = root / "1.pdf", root / "stage"
+        db = Mock()
+        db.commit.side_effect = sqlite3.OperationalError("disk full")
+        for old in (None, b"previous"):
+            if old:
+                target.write_bytes(old)
+            staged.write_bytes(b"new")
+            with self.assertRaises(sqlite3.OperationalError):
+                publish(db, staged, target)
+            self.assertEqual(target.read_bytes() if target.exists() else None, old)

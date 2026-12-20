@@ -113,9 +113,10 @@ async def process(db, client, job, profile, threshold, folder, filter_only=False
                 (job["id"], json.dumps(ids), json.dumps([a.model_dump() for a in answers]), str(target)),
             )
             from backend.history import archive_cv
+            from backend.pdf_store import publish
 
             archive_cv(db, job["id"], job["content_hash"], track, staged, report.get("sha256"))
-            staged.replace(target)
+            publish(db, staged, target)
     return "ready_for_review"
 
 

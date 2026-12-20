@@ -211,21 +211,13 @@ def promote_version(id: int, version: int):
             "UPDATE tailored_cv_reports SET revision=? WHERE version_id=? AND revision=?",
             (new_rev, version, old_rev),
         )
-        previous = target.read_bytes() if target.exists() else None
+        from backend.pdf_store import publish
+
         with NamedTemporaryFile(dir=cfg.resumes_output_dir, delete=False, suffix=".tmp") as tmp:
             staged = Path(tmp.name)
         try:
             staged.write_bytes(ver["pdf_bytes"])
-            staged.replace(target)
-            try:
-                db.commit()
-            except Exception:
-                if previous is None:
-                    target.unlink(missing_ok=True)
-                else:
-                    staged.write_bytes(previous)
-                    staged.replace(target)
-                raise
+            publish(db, staged, target)
         finally:
             staged.unlink(missing_ok=True)
     return detail(id)
