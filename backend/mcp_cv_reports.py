@@ -126,15 +126,15 @@ def refresh_report(db, job, profile, item, packet):
     return True
 
 
-def reports(db, job_id):
+def reports(db, job_id, *, version=None):
     job = db.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
     if not job:
         raise LookupError("Vacante inexistente.")
     rows = db.execute(
         """SELECT v.id,v.created_at,r.revision,r.report,d.packet,d.reviewer,d.critique,o.format FROM cv_versions v
         JOIN tailored_cv_reports r ON r.version_id=v.id LEFT JOIN ats_documents d ON d.version_id=v.id
-        LEFT JOIN ats_outcomes o ON o.version_id=v.id WHERE v.job_id=? ORDER BY v.id DESC""",
-        (job_id,),
+        LEFT JOIN ats_outcomes o ON o.version_id=v.id WHERE v.job_id=? AND (? IS NULL OR v.id=?) ORDER BY v.id DESC""",
+        (job_id, version, version),
     ).fetchall()
     if not rows:
         return []
@@ -145,7 +145,7 @@ def reports(db, job_id):
         current = None
     results = [
         dict(
-            **json.loads(r["report"]),
+            json.loads(r["report"]),
             version=r["id"],
             created_at=r["created_at"],
             stale=not current or r["revision"] not in current,
