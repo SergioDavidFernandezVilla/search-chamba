@@ -157,7 +157,8 @@ def current_revision():
     from backend.profile import load_profile
 
     try:
-        return fingerprint(load_profile())
+        profile = load_profile() if callable(load_profile) else None
+        return fingerprint(profile) if hasattr(profile, "do_not_claim") else None
     except (OSError, ValueError):
         return None
 

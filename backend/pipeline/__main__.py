@@ -62,7 +62,7 @@ async def process(db, client, job, profile, threshold, folder, filter_only=False
 
     from .assessment import outdated
 
-    if outdated(analysis, fingerprint(profile)):
+    if outdated(analysis, fingerprint(profile) if analysis.get("profile_revision") else None):
         return "scored"
     if priority(job, analysis, threshold)["decision"] != "clear":
         return "scored"
