@@ -156,9 +156,11 @@ def reports(db, job_id, *, version=None):
             continue
         try:
             packet = json.loads(row["packet"] or "{}")
-            review = json.loads(row["critique"] or "null")
         except json.JSONDecodeError:
             packet = None
+        try:
+            review = json.loads(row["critique"] or "null")
+        except json.JSONDecodeError:
             review = None
         incomplete = not isinstance(packet, dict)
         item.update(

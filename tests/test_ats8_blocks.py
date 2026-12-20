@@ -122,3 +122,16 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(mcp_cv.spanish_project_line(bullet, []), "Escribí 36 pruebas unitarias y de integración con Python.")
         bullet.text = "Wrote 30 unit and 6 integration tests in Python."
         self.assertIsNone(mcp_cv.spanish_project_line(bullet, []))
+
+    def test_calibration_threshold_counts_jobs_not_events(self):
+        db = Mock()
+        raw = json.dumps(dict(diagnosis=dict(quality=90, version=8, fit=dict(score=96))))
+        n = ats_diagnostics.MIN_GROUP
+        rows = [(i, raw, "pdf", stage, 24, "dev", i, 1) for i in range(n) for stage in ("interview", "offer")]
+        db.execute.return_value = rows[:-2]
+        small = ats_diagnostics.outcomes(db)["calibration"][0]
+        self.assertEqual(small["needed"], 1)
+        self.assertIsNone(small["rate"])
+        db.execute.return_value = rows
+        mature = ats_diagnostics.outcomes(db)["calibration"][0]
+        self.assertEqual((mature["n"], mature["rate"]), (n, 100))
