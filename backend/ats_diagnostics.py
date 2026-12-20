@@ -277,6 +277,14 @@ def compare_bands(bands):
             row["difference_pp"] = round(100 * (row["interviews"] / row["n"] - baseline), 1)
 
 
+def mapping(value):
+    return value if isinstance(value, dict) else {}
+
+
+def percentage(value):
+    return value if type(value) in (int, float) and 0 <= value <= 100 else None
+
+
 def outcomes(db):
     rows = db.execute(
         """SELECT v.job_id,r.report,a.format,e.stage,(julianday(e.recorded_at)-julianday(b.submitted_at))*24 hours,v.track,
@@ -308,24 +316,32 @@ def outcomes(db):
             version = diagnosis.get("version", 3)
             if type(version) is not int:
                 continue
-            name = (report.get("screening") or {}).get("provider") or "Sin confirmar"
-            fit = report.get("percent")
-            kw = (report.get("ats") or {}).get("keywords") or {}
-            kw_pct = kw.get("percent")
-            index = report["diagnosis"].get("fit") or {}
-            value = index.get("score")
-            if type(value) in (int, float) and 0 <= value <= 100 and not index.get("provisional"):
+            provider = mapping(report.get("screening")).get("provider")
+            name = provider if isinstance(provider, str) and provider else "Sin confirmar"
+            fit = percentage(report.get("percent"))
+            ats = mapping(report.get("ats"))
+            kw = mapping(ats.get("keywords"))
+            kw_pct = percentage(kw.get("percent"))
+            index = mapping(diagnosis.get("fit"))
+            value = percentage(index.get("score"))
+            if value is not None and not index.get("provisional"):
                 band = next(
                     (label for floor, label in [(90, "90–100"), (80, "80–89"), (70, "70–79"), (60, "60–69"), (0, "<60")] if value >= floor)
                 )
                 fit_bands[key] = (version, band)
-            placement = (report.get("ats") or {}).get("placement") or {}
-            locations = placement.get("counts") or {}
-            words = (report.get("ats") or {}).get("summary_words")
+            placement = mapping(ats.get("placement"))
+            locations = mapping(placement.get("counts"))
+            words = ats.get("summary_words")
+            if type(words) is not int or words < 0:
+                words = None
+            projects = report.get("project_ids")
+            if not isinstance(projects, list) or not all(isinstance(p, str) for p in projects):
+                projects = []
+            language = report.get("language")
             segments[key] = {
                 "Resumen": None if words is None else "Hasta 45 palabras" if words <= 45 else "Más de 45 palabras",
                 "Ubicación de evidencia": None
-                if not placement.get("total")
+                if not placement.get("total") or not all(type(locations.get(k, 0)) is int for k in ("experience", "projects"))
                 else (
                     "Experiencia"
                     if locations.get("experience", 0) > locations.get("projects", 0)
@@ -339,10 +355,10 @@ def outcomes(db):
                 "Formato": fmt,
                 "Proveedor": name,
                 "Estrategia": report.get("strategy"),
-                "Idioma": (report.get("language") or "").upper() or None,
+                "Idioma": language.upper() if isinstance(language, str) else None,
                 "Palabras clave": None if kw_pct is None else "90–100 %" if kw_pct >= 90 else "70–89 %" if kw_pct >= 70 else "<70 %",
                 "Solo habilidades": "Sí" if kw.get("skills_only") else "No" if "skills_only" in kw else None,
-                "Proyectos": " + ".join(report.get("project_ids", [])),
+                "Proyectos": " + ".join(projects),
                 "Antigüedad": None if age is None or age < 0 else "Hasta 7 días" if age <= 7 else "Más de 7 días",
                 "Cobertura": None if fit is None else "80–100 %" if fit >= 80 else "50–79 %" if fit >= 50 else "<50 %",
             }
@@ -367,10 +383,12 @@ def outcomes(db):
             calibration[fit_bands[key]].append(outcome[0])
         stages = {stage for stage, _ in events}
         rej_hours = [h for stage, h in events if stage == "rejected" and h is not None and h >= 0]
-        fast_rej = bool(rej_hours and min(rej_hours) <= 72 and not (stages & {"screen", "technical", "final", "interview", "offer"}))
+        fast_rej = bool(
+            rej_hours and min(rej_hours) <= 72 and not (stages & {"screen", "technical", "final", "interview", "offer", "hired"})
+        )
         groups[group].append((*outcome, fast_rej))
         for dimension, label in segments[key].items():
-            if label:
+            if isinstance(label, str) and label:
                 samples[(dimension, label, group[-1])].append(bool({"interview", "offer"}.intersection(outcome[0])))
     result = []
     for (name, fmt, band, track, version), items in groups.items():

@@ -88,3 +88,31 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(result["needs_reevaluation"], [2])
         self.assertEqual(result["skipped"], [4])
         self.assertEqual(result["revision"], "token")
+
+    def test_numbered_tests_preserve_scope_and_stack(self):
+        bullet = SimpleNamespace(id="project", es=None, text="Wrote 42 unit tests using Python and PostgreSQL.")
+        self.assertEqual(mcp_cv.spanish_project_line(bullet, []), "Escribí 42 pruebas unitarias con Python y PostgreSQL.")
+        self.assertIsNone(mcp_cv.spanish_project_line(bullet, ["Python"]))
+        bullet.text = "Implemented 12 integration tests in Java."
+        self.assertEqual(mcp_cv.spanish_project_line(bullet, []), "Implementé 12 pruebas de integración con Java.")
+        bullet.text += " Planned 30 more."
+        self.assertIsNone(mcp_cv.spanish_project_line(bullet, []))
+
+    def test_malformed_optional_segments_preserve_valid_outcomes(self):
+        db = Mock()
+        raw = json.dumps(
+            dict(
+                diagnosis=dict(quality=85, fit=dict(score=91), version=8),
+                screening=["old"],
+                ats=dict(keywords=dict(percent="90%"), placement=True, summary_words="short"),
+                strategy=["old"],
+                language=42,
+                project_ids=None,
+                percent="80%",
+            )
+        )
+        db.execute.return_value = [(1, raw, "pdf", stage, 1, "dev", 1, 1) for stage in ("hired", "rejected")]
+        result = ats_diagnostics.outcomes(db)
+        self.assertEqual(result["groups"][0]["fast_rejected"], 0)
+        self.assertEqual(result["calibration"][0]["interviews"], 1)
+        self.assertEqual(result["calibration"][0]["n"], 1)
