@@ -94,17 +94,30 @@ def spanish_project_line(bullet, forbidden):
     verbs = {"Built": "Desarrollé", "Implemented": "Implementé", "Designed": "Diseñé", "Developed": "Desarrollé"}
     objects = {"a REST API": "una API REST", "a web application": "una aplicación web", "unit tests": "pruebas unitarias"}
     match = re.fullmatch(
-        r"(Built|Implemented|Designed|Developed) (a REST API|a web application|unit tests) (?:with|using|in) (.+?)\.?", bullet.text
+        r"(Built|Implemented|Designed|Developed|Wrote) (a REST API|a web application|(?:[1-9]\d{0,5} )?(?:unit|integration) tests) "
+        r"(?:with|using|in) (.+?)\.?",
+        bullet.text,
     )
     if not match:
         return None
     verb, target, stack = match.groups()
+    if target.endswith(" tests"):
+        count, _, kind = target.removesuffix(" tests").rpartition(" ")
+        noun = "pruebas unitarias" if kind == "unit" else "pruebas de integración"
+        objects[target] = f"{count} {noun}".strip()
+    elif verb == "Wrote":
+        return None
+    verbs["Wrote"] = "Escribí"
     parts = re.split(r", and | and |, ", stack)
     allowed = {"Python", "Java", "TypeScript", "JavaScript", "Go", "C#", "FastAPI", "React", "Node.js", "Docker", "PostgreSQL", "SQL"}
     if not set(parts) <= allowed:
         return None
+    if len(parts) != len(set(parts)):
+        return None
     tools = ", ".join(parts[:-1]) + " y " + parts[-1] if len(parts) > 1 else stack
     line = f"{verbs[verb]} {objects[target]} con {tools}."
+    if len(line) > 520:
+        return None
     try:
         validate_wording(line, {bullet.id: bullet.text}, do_not_claim=forbidden)
     except LookupError:

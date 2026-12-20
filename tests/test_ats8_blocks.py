@@ -88,3 +88,12 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(result["needs_reevaluation"], [2])
         self.assertEqual(result["skipped"], [4])
         self.assertEqual(result["revision"], "token")
+
+    def test_numbered_tests_preserve_scope_and_stack(self):
+        bullet = SimpleNamespace(id="project", es=None, text="Wrote 42 unit tests using Python and PostgreSQL.")
+        self.assertEqual(mcp_cv.spanish_project_line(bullet, []), "Escribí 42 pruebas unitarias con Python y PostgreSQL.")
+        self.assertIsNone(mcp_cv.spanish_project_line(bullet, ["Python"]))
+        bullet.text = "Implemented 12 integration tests in Java."
+        self.assertEqual(mcp_cv.spanish_project_line(bullet, []), "Implementé 12 pruebas de integración con Java.")
+        bullet.text += " Planned 30 more."
+        self.assertIsNone(mcp_cv.spanish_project_line(bullet, []))
