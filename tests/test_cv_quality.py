@@ -92,15 +92,23 @@ class CVTests(unittest.TestCase):
             from backend.profile import render
 
             source = render(self.cv)
-        with TemporaryDirectory() as tmp:
-            path = Path(tmp)
-            (path / "resume.tex").write_text(source, encoding="utf8")
-            cmd = ["tectonic", "--only-cached"] if shutil.which("tectonic") else ["pdflatex", "-no-shell-escape", "-halt-on-error"]
-            result = subprocess.run([*cmd, "resume.tex"], cwd=tmp, capture_output=True, timeout=45)
-            self.assertEqual(result.returncode, 0, (result.stdout + result.stderr)[-500:])
-            report = validate_pdf(path / "resume.pdf", self.cv, self.req)
-            self.assertEqual(report["covered"], 1)
-            self.assertEqual(len(report["sha256"]), 64)
+
+        from concurrent.futures import ThreadPoolExecutor
+
+        def compile_and_check(_):
+            with TemporaryDirectory() as tmp:
+                path = Path(tmp)
+                (path / "resume.tex").write_text(source, encoding="utf8")
+                cmd = ["tectonic", "--only-cached"] if shutil.which("tectonic") else ["pdflatex", "-no-shell-escape", "-halt-on-error"]
+                result = subprocess.run([*cmd, "resume.tex"], cwd=tmp, capture_output=True, timeout=45)
+                self.assertEqual(result.returncode, 0, (result.stdout + result.stderr)[-500:])
+                report = validate_pdf(path / "resume.pdf", self.cv, self.req)
+                self.assertEqual(report["covered"], 1)
+                self.assertEqual(len(report["sha256"]), 64)
+
+        # Separate working directories prevent one render from masking another's failure.
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            list(workers.map(compile_and_check, range(64)))
 
     def test_in_memory_pipeline(self):
         import asyncio
