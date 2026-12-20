@@ -1,0 +1,40 @@
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from backend import ats_diagnostics, mcp_ats3, mcp_cv, skill_gaps
+
+
+class EvidenceTests(unittest.TestCase):
+    def test_only_verified_mentions(self):
+        requirements = [dict(quote="Python", quote_verified=True), dict(quote="Java", quote_verified=False)]
+        self.assertEqual(mcp_ats3.affected_skills(requirements, {"python", "java"}), ["python"])
+
+    def test_market_pairs(self):
+        gaps = [({"python"}, 4), ({"java"}, 4), ({"sql"}, 1), ({"go", "php"}, 4)]
+        jobs = [(dict(active=True, decision="review", id=i), 13, gaps, 0) for i in range(2)]
+        allowed = {"python", "java", "sql", "go", "php"}
+        self.assertEqual(skill_gaps.project_pairs(jobs, allowed), [("java", "python")])
+        jobs[0][0]["active"] = False
+        self.assertEqual(skill_gaps.project_pairs(jobs, allowed), [])
+
+    def test_translation_requires_validation(self):
+        bullet = SimpleNamespace(id="demo", es=None, text="Built a REST API with Python and PostgreSQL.")
+        with patch.object(mcp_cv, "validate_wording") as check:
+            self.assertEqual(mcp_cv.spanish_project_line(bullet, []), "Desarrollé una API REST con Python y PostgreSQL.")
+            check.assert_called_once()
+            check.side_effect = LookupError()
+            self.assertIsNone(mcp_cv.spanish_project_line(bullet, []))
+        bullet.text += " Used by 500 people."
+        self.assertIsNone(mcp_cv.spanish_project_line(bullet, []))
+
+    def test_comparison_is_version_specific(self):
+        n = ats_diagnostics.MIN_GROUP
+        bands = [
+            dict(version=8, band="high", n=n, interviews=n),
+            dict(version=8, band="low", n=n, interviews=0),
+            dict(version=7, band="low", n=n, interviews=n),
+        ]
+        ats_diagnostics.compare_bands(bands)
+        self.assertEqual(bands[0]["difference_pp"], 100)
+        self.assertIsNone(bands[2]["difference_pp"])

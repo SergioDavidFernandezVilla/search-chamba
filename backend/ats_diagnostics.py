@@ -264,6 +264,19 @@ def diagnose(report, analysis, draft, lines, weights=None):
     )
 
 
+def compare_bands(bands):
+    """Compare with other bands of the same version, excluding the focal sample."""
+    for row in bands:
+        others = [b for b in bands if b["version"] == row["version"] and b["band"] != row["band"]]
+        n = sum(b["n"] for b in others)
+        row["needed"] = max(0, MIN_GROUP - row["n"])
+        row["comparison_n"] = n
+        row["difference_pp"] = None
+        if n >= MIN_GROUP and not row["needed"]:
+            baseline = sum(b["interviews"] for b in others) / n
+            row["difference_pp"] = round(100 * (row["interviews"] / row["n"] - baseline), 1)
+
+
 def outcomes(db):
     rows = db.execute(
         """SELECT v.job_id,r.report,a.format,e.stage,(julianday(e.recorded_at)-julianday(b.submitted_at))*24 hours,v.track,
@@ -397,6 +410,7 @@ def outcomes(db):
                 interval=interval(selected, n) if n >= MIN_GROUP else None,
             )
         )
+    compare_bands(bands)
     learning = []
     for (dimension, label, version), flags in samples.items():
         if dimension not in {"Estrategia", "Formato", "Resumen", "Vocabulario", "Ubicación de evidencia", "Proveedor"}:
