@@ -45,6 +45,20 @@ class MailTests(unittest.IsolatedAsyncioTestCase):
         self.apps = tracking.applications(self.db)
         self.db.rollback()
 
+    def test_cursor_per_account(self):
+        pages = []
+
+        def reply(request):
+            number = int(request.url.params.get("pageToken", "1"))
+            pages.append(number)
+            return httpx.Response(200, json={"nextPageToken": str(number + 1)} if number < 6 else {})
+
+        with httpx.Client(transport=httpx.MockTransport(reply)) as client:
+            self.assertTrue(mailbox.scan(self.db, client, [], bearer="mock")["limited"])
+            mailbox.scan(self.db, client, [], account="work", bearer="mock")
+            self.assertFalse(mailbox.scan(self.db, client, [], bearer="mock")["limited"])
+        self.assertEqual(pages, [1, 2, 3, 4, 5, 1, 2, 3, 4, 5, 6])
+
     def test_double_extension(self):
         self.files[0].with_suffix(".json.json").write_text("{}")
         with self.assertRaisesRegex(gmail.SetupError, "Doble extensión"):
