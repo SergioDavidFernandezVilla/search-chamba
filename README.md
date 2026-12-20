@@ -309,7 +309,7 @@ Optionally set `LLM_CACHED_USD_PER_MILLION` for reported cache hits. Otherwise a
 Missing counts or rates leave the estimate unknown. Totals sum priced attempts only. Estimates exclude taxes,
 provider-specific fees and discounts outside these rates. Past charges are never reconstructed.
 
-### Phase 6 · Calibración
+### Phase 6 calibration workspace
 
 Open **Calibración** to review one posting at a time. Yes means it should advance past the filter,
 fits the technical profile, or permits remote work from Mexico, depending on the selected sample.
@@ -429,6 +429,26 @@ Use HTTPS except for loopback. The primary key and rates are never reused for th
 Each replay saves progress after every case and stops after three errors. Review errors alongside metrics.
 The paired report restricts every run to the intersection of successfully scored, labeled IDs. Compare the
 same profile fingerprint, prompt version and algorithm when attributing differences to providers.
+
+## Technical coverage and CV diagnostics
+
+Use the Skills view to compare verified evidence with technical requirements.
+The simulator reads the current profile and a read-only snapshot of SQLite.
+Its scopes cover active, confirmed-remote, review, and evaluated listings.
+Market counts include all stored ads. Verified technical coverage applies to
+unique evaluated listings with requirements supported by quoted source text.
+
+In the simulator, select technologies to model a portfolio project. Compare
+the same scope and profile revision when measuring a change. A simulated
+technology does not become evidence in the profile or CV. Add a verified
+project fact only after implementing and testing the corresponding work.
+
+The CV report separates evidence-backed requirement coverage, literal and
+conceptual keyword matches, document checks, and presentation. A technically
+complete project does not resolve employment history, location, or contract
+requirements. The scores are local estimates and do not represent results from
+an employer's ATS. See [phase notes](docs/phases.md) for prior evaluations and
+[verification instructions](#verification--benchmarks) for current tests.
 
 ## Phase Notes & ATS Diagnostics Reference
 
