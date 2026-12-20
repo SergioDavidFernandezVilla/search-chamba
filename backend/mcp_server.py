@@ -69,6 +69,7 @@ def build_server(*, writes=False, evaluations=False):
             mcp_cv.preview_cv,
             *mcp_ats.READS,
             mcp_ats3.preview_ats_batch,
+            mcp_ats3.preview_skill_changes,
             mcp_ats3.ats_evidence_map,
             mcp_ats3.get_blind_competencies,
         ):

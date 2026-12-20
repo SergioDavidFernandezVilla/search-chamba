@@ -12,6 +12,7 @@ from backend.dynamic import fingerprint, legacy_fingerprint
 from backend.mcp_ats import writer
 from backend.mcp_evaluations import Engine, Token, exclusion, token
 from backend.mcp_tools import JobId, reader, safe
+from backend.pipeline.assessment import technologies
 from backend.pipeline.ats3 import VERSION
 from backend.pipeline.ats_inventory import fact_index, features, recover
 from backend.pipeline.privacy import redact, sensitive_names
@@ -95,6 +96,55 @@ def get_blind_competencies(job_ids: Annotated[list[JobId], Field(min_length=1, m
         excerpt = " | ".join(required)
         jobs.append(dict(id=j["id"], title=j["title"][:140], location=places, criteria=excerpt[:3500], truncated=len(excerpt) > 3500))
     return redact(dict(jobs=jobs, profile_revision=fingerprint(p)), sensitive_names(p))
+
+
+def affected_skills(requirements, wanted):
+    found = set()
+    for item in requirements:
+        if item.get("quote_verified"):
+            for group in technologies(item.get("quote") or ""):
+                found.update(group & wanted)
+    return sorted(found)
+
+
+@safe
+def preview_skill_changes(job_ids: Batch, skills: Annotated[list[str], Field(min_length=1, max_length=20)]) -> dict[str, Any]:
+    """Filtra por tecnologías en citas verificadas. Guarda solo job_ids con save_ats_batch. Revisa aparte los perfiles desactualizados."""
+    wanted = set()
+    for skill in skills:
+        if len(skill) > 80 or not (groups := list(technologies(skill))):
+            raise LookupError("Usa tecnologías reconocidas por el catálogo.")
+        wanted.update(*groups)
+    profile = load_profile()
+    revisions = {fingerprint(profile), legacy_fingerprint(profile)}
+    matches = {}
+    stale = []
+    skipped = []
+    with reader() as db:
+        for key in sorted(set(job_ids)):
+            job = db.execute(maintenance.CANDIDATES + " AND j.id=?", (key,)).fetchone()
+            if job is None or job["status"] != "scored" or not maintenance.editable(job):
+                skipped.append(key)
+                continue
+            old = json.loads(job["llm_rationale_json"] or "{}")
+            hits = affected_skills(old.get("requirements") or [], wanted)
+            if hits:
+                if old.get("profile_revision") not in revisions:
+                    stale.append(key)
+                else:
+                    matches[key] = hits
+    keys = list(matches)
+    result = dict(job_ids=keys, needs_reevaluation=stale, skipped=skipped)
+    if not keys:
+        return dict(**result, revision=None, items=[])
+    _, digest, frames = prepare_batch(keys)
+    items = []
+    for job, new, summary in frames:
+        hits = affected_skills(new["requirements"], wanted)
+        if not hits:
+            raise LookupError("Las citas cambiaron. Repite la consulta.")
+        items.append(dict(**summary, technologies=hits))
+    return dict(**result, revision=digest, items=items)
 
 
 @safe
