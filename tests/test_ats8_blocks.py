@@ -47,3 +47,10 @@ class EvidenceTests(unittest.TestCase):
             mcp_ats3.requested_skills(["Python and unknownstack"])
         with self.assertRaises(LookupError):
             mcp_ats3.preview_skill_changes([1, 1], ["Python"])
+
+    def test_invalid_spanish_variant_does_not_hide_fallback(self):
+        bullet = SimpleNamespace(es=" " * 3, variants={"es": "Implementé pruebas."}, text="Other")
+        self.assertEqual(mcp_cv.spanish_project_line(bullet, []), "Implementé pruebas.")
+        bullet.es = "x" * 521
+        bullet.variants["es"] = "TODO_COMPLETAR"
+        self.assertIsNone(mcp_cv.spanish_project_line(bullet, []))
