@@ -128,7 +128,7 @@ def outdated(analysis, profile_revision=None):
 
     if profile_revision is not None and analysis.get("profile_revision") != profile_revision:
         return True
-    return not isinstance(analysis.get("requirements"), list) or analysis.get("algorithm", VERSION) != VERSION
+    return not isinstance(analysis.get("requirements"), list) or analysis.get("algorithm") != VERSION
 
 
 def age_bonus(published, seen, now=None):
@@ -166,7 +166,7 @@ def current_revision():
 def priority(job, analysis, threshold, now=None, revision=None):
     result = assessment(analysis)
     decision = result["decision"]
-    if job.get("status") in ("scored", "ready_for_review") and outdated(analysis, revision if analysis.get("profile_revision") else None):
+    if job.get("status") in ("scored", "ready_for_review") and outdated(analysis, revision):
         decision = "blocked" if job.get("remote_eligible") == "incompatible" else "review"
         result.update(needs_reevaluation=True, blockers=[], pending=["Evaluación anterior. Reevalúa antes de preparar el CV."])
     elif job.get("remote_eligible") == "incompatible":
