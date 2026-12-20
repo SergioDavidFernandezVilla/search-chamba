@@ -1,4 +1,6 @@
+import json
 import unittest
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -63,3 +65,26 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(len(result["calibration"]), 1)
         self.assertEqual(result["calibration"][0]["version"], 3)
         self.assertIsNone(result["calibration"][0]["rate"])
+
+    def test_batch_only_rechecks_current_matching_jobs(self):
+        def job(revision, quote):
+            data = dict(profile_revision=revision, requirements=[dict(quote=quote, quote_verified=True)])
+            return dict(status="scored", llm_rationale_json=json.dumps(data))
+
+        db = Mock()
+        db.execute.return_value.fetchone.side_effect = [job("now", "Python"), job("old", "Python"), job("now", "Java"), None]
+        new = dict(requirements=[dict(quote="Python", quote_verified=True)])
+        with (
+            patch.object(mcp_ats3, "reader", return_value=nullcontext(db)),
+            patch.object(mcp_ats3, "load_profile"),
+            patch.object(mcp_ats3, "fingerprint", return_value="now"),
+            patch.object(mcp_ats3, "legacy_fingerprint", return_value="legacy"),
+            patch.object(mcp_ats3.maintenance, "editable", return_value=True),
+            patch.object(mcp_ats3, "prepare_batch", return_value=("stamp", "token", [({"id": 1}, new, {})])) as prepare,
+        ):
+            result = mcp_ats3.preview_skill_changes([1, 2, 3, 4], ["Python"])
+        prepare.assert_called_once_with([1])
+        self.assertEqual(result["job_ids"], [1])
+        self.assertEqual(result["needs_reevaluation"], [2])
+        self.assertEqual(result["skipped"], [4])
+        self.assertEqual(result["revision"], "token")

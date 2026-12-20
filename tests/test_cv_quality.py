@@ -85,7 +85,7 @@ class CVTests(unittest.TestCase):
             with self.subTest(length=len(bad)):
                 self.assertTrue(inspect_text(bad, self.cv, self.req)["errors"])
 
-    @unittest.skipUnless(shutil.which("tectonic"), "Tectonic no instalado")
+    @unittest.skipUnless(shutil.which("tectonic") or shutil.which("pdflatex"), "Tectonic or pdfLaTeX required")
     def test_real_pdf(self):
         # Only a synthetic profile. Never import the local settings.
         with patch.dict(sys.modules, {"backend.settings": Obj(ROOT=Path("."), settings=None)}):
@@ -95,8 +95,9 @@ class CVTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             path = Path(tmp)
             (path / "resume.tex").write_text(source, encoding="utf8")
-            result = subprocess.run(["tectonic", "--only-cached", "resume.tex"], cwd=tmp, capture_output=True, timeout=45)
-            self.assertEqual(result.returncode, 0, result.stderr[-500:])
+            cmd = ["tectonic", "--only-cached"] if shutil.which("tectonic") else ["pdflatex", "-no-shell-escape", "-halt-on-error"]
+            result = subprocess.run([*cmd, "resume.tex"], cwd=tmp, capture_output=True, timeout=45)
+            self.assertEqual(result.returncode, 0, (result.stdout + result.stderr)[-500:])
             report = validate_pdf(path / "resume.pdf", self.cv, self.req)
             self.assertEqual(report["covered"], 1)
             self.assertEqual(len(report["sha256"]), 64)
