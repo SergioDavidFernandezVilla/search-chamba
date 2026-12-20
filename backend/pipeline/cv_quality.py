@@ -46,6 +46,28 @@ def evidence(requirements):
     ]
 
 
+def incomplete(requirements, profile, selected):
+    """Recheck multi-bullet requirements together, preserving split clauses and alternatives."""
+    from .assessment import Requirement, audit
+
+    rows = []
+    for r in requirements:
+        if r.get("quote_verified"):
+            rows.append(Requirement.model_validate({k: r[k] for k in Requirement.model_fields if k in r}))
+    if not any(r.kind == "mandatory" and len(r.evidence_ids) > 1 for r in rows):
+        return []
+    facts = {b.id: b.text for b in achievements(profile) if b.id in selected}
+    checked = audit(rows, [r.quote for r in rows], facts, profile)
+    return [
+        set(row.evidence_ids)
+        for row, result in zip(rows, checked, strict=True)
+        if row.kind == "mandatory"
+        and len(row.evidence_ids) > 1
+        and row.status in ("met", "equivalent")
+        and result["status"] not in ("met", "equivalent")
+    ]
+
+
 def optimize(cv, profile, requirements):
     """Restore omitted evidence from the verified source without rewriting facts."""
     selected = {b.id for b in achievements(cv)}
@@ -58,6 +80,8 @@ def optimize(cv, profile, requirements):
         if not options:
             raise InvalidCV({"errors": ["Falta evidencia verificada para un requisito crítico."]})
         selected.add(min(options, key=lambda k: (-sum(k in g and not g & selected for g in groups), available[k].priority, k)))
+    for missing in incomplete(requirements, profile, selected):
+        selected.update(missing & available.keys())
     critical = set().union(*groups)
     relevant = {i for r in requirements for i in r["evidence_ids"]}
     for attr in ("experiences", "projects"):
@@ -85,6 +109,7 @@ def removable(cv, requirements, preferred=()):
     ids = {b.id for b in bullets}
     groups = evidence(requirements)
     options = [b for b in bullets if all(g & (ids - {b.id}) for g in groups)]
+    options = [b for b in options if not incomplete(requirements, cv, ids - {b.id})]
     relevant = {i for r in requirements for i in r["evidence_ids"]}
     return (
         max(reversed(options), key=lambda b: (b.id not in relevant, b.id not in preferred, b.priority, len(b.text)), default=None)
@@ -190,6 +215,8 @@ def inspect_text(text, cv, requirements):
         skill_section = skill_section.partition("selectedprojects")[0]
     if not skills or any(compact(s) not in skill_section for s in skills):
         errors.append("No se pudieron leer todas las habilidades seleccionadas.")
+    if incomplete(requirements, cv, visible):
+        errors.append("Falta parte de la evidencia obligatoria en el PDF.")
     matrix = []
     for r in requirements:
         if r["kind"] == "contract":

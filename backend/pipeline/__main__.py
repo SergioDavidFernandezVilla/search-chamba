@@ -60,7 +60,9 @@ async def process(db, client, job, profile, threshold, folder, filter_only=False
     analysis = json.loads(job.get("llm_rationale_json") or "{}")
     from backend.dynamic import fingerprint
 
-    if analysis.get("profile_revision") and analysis["profile_revision"] != fingerprint(profile):
+    from .assessment import outdated
+
+    if outdated(analysis, fingerprint(profile) if analysis.get("profile_revision") else None):
         return "scored"
     if priority(job, analysis, threshold)["decision"] != "clear":
         return "scored"

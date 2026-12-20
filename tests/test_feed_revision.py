@@ -1,0 +1,31 @@
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import IsolatedAsyncioTestCase
+from unittest.mock import patch
+
+from backend.ingest import sync
+from backend.poll import database
+from backend.queue_rank import queue_rank
+
+
+class FeedRevision(IsolatedAsyncioTestCase):
+    async def test_stale_feed(self):
+        folder = self.enterContext(TemporaryDirectory())
+        db = database(Path(folder) / "test.db")
+        self.addCleanup(db.close)
+        db.execute("INSERT INTO companies(id,name,ats,board_token,active) VALUES(1,'Dropbox','wwr','dropbox',1)")
+        db.execute(
+            """INSERT INTO jobs(id,company_id,external_id,title,location,url,description,content_hash,first_seen_at)
+            VALUES(42,1,'x','Developer','Mexico','https://example.org/x','Python','abc','2024-01-01')"""
+        )
+        with patch("backend.ats.feeds.gather", return_value=[]):
+            await sync(db, None)
+        self.assertEqual(db.execute("SELECT job_id,state FROM vacancy_checks").fetchone(), (42, "unknown"))
+
+    def test_revision_invalidates_rank(self):
+        raw = json.dumps(dict(profile_revision="old", requirements=[dict(name="Python", kind="mandatory", status="met")]))
+        args = (90, "confirmed", None, None, raw, "scored", datetime.now(UTC), 75)
+        self.assertEqual(queue_rank(*args, "old")[1], "clear")
+        self.assertEqual(queue_rank(*args, "new"), (None, "review"))

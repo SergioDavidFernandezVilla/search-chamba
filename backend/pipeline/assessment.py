@@ -123,9 +123,11 @@ def assessment(analysis):
     }
 
 
-def outdated(analysis):
+def outdated(analysis, profile_revision=None):
     from backend.history import VERSION
 
+    if profile_revision is not None and analysis.get("profile_revision") != profile_revision:
+        return True
     return not isinstance(analysis.get("requirements"), list) or analysis.get("algorithm", VERSION) != VERSION
 
 
@@ -150,10 +152,21 @@ def base_score(score, coverage):
     return 0.7 * score + 0.2 * (coverage or 0)
 
 
-def priority(job, analysis, threshold, now=None):
+def current_revision():
+    from backend.dynamic import fingerprint
+    from backend.profile import load_profile
+
+    try:
+        profile = load_profile() if callable(load_profile) else None
+        return fingerprint(profile) if hasattr(profile, "model_dump") else None
+    except (OSError, ValueError):
+        return None
+
+
+def priority(job, analysis, threshold, now=None, revision=None):
     result = assessment(analysis)
     decision = result["decision"]
-    if job.get("status") in ("scored", "ready_for_review") and outdated(analysis):
+    if job.get("status") in ("scored", "ready_for_review") and outdated(analysis, revision if analysis.get("profile_revision") else None):
         decision = "blocked" if job.get("remote_eligible") == "incompatible" else "review"
         result.update(needs_reevaluation=True, blockers=[], pending=["Evaluación anterior. Reevalúa antes de preparar el CV."])
     elif job.get("remote_eligible") == "incompatible":

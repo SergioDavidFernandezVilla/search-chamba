@@ -233,6 +233,9 @@ async def rescore(db, rows, client, budget, log, cfg=settings):
             data = result.record()
             if not data.get("requirements"):
                 raise ValueError("Evaluación incompleta")
+            from backend.pipeline.ats_inventory import recover
+
+            data = recover(dict(current), data, profile)
         except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError) as exc:
             log(f"#{key} · {type(exc).__name__}. Se conserva el análisis y se detiene el lote.")
             raise

@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from . import claims
 from . import form_questions as forms
 from .assessment import assessment
-from .cv_quality import achievements, digest
+from .cv_quality import achievements, digest, incomplete
 from .narrative import fingerprints
 
 
@@ -157,6 +157,8 @@ def inspect(db, job_id, folder, profile, threshold):
             errors.append("Falta evidencia en el CV para un requisito obligatorio.")
             break
     facts = {b.id: b.text for b in achievements(profile) if b.id in selected}
+    if incomplete(analysis.get("requirements", []), profile, selected):
+        errors.append("El CV solo acredita parte de un requisito obligatorio.")
     if position:
         summary = claims.presentation(position, facts)
         errors.extend("Resumen · " + s for s in summary["errors"])

@@ -178,7 +178,7 @@ def competitiveness(report, writing):
         title=(ats.get("title_match") or {}).get("percent"),
         preferred=ratio([r for r in report["requirements"] if r["kind"] == "preferred"]),
     )
-    active = {k: FIT_WEIGHTS[k] for k, value in values.items() if value is not None}
+    active = {k: FIT_WEIGHTS[k] for k, value in values.items() if value is not None and k != "projects"}
     score = round(sum(values[k] * weight for k, weight in active.items()) / sum(active.values())) if core else None
     return dict(
         score=score,
@@ -249,7 +249,7 @@ def diagnose(report, analysis, draft, lines, weights=None):
     active = {k: v for k, v in values.items() if v is not None}
     points = sum(rubric[k] * v for k, v in active.items())
     return dict(
-        version=6 if "writing" in ats else 3,
+        version=7 if "writing" in ats else 3,
         fit=competitiveness(report, values["writing"]),
         components=values,
         weights=rubric,

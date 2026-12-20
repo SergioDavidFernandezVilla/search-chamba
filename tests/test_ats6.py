@@ -8,6 +8,15 @@ from scripts.ats_benchmark import counts, summary
 
 
 class ATS6Tests(unittest.TestCase):
+    def test_project_visibility_does_not_change_fit_weights(self):
+        from backend.ats_diagnostics import competitiveness
+
+        row = dict(kind="mandatory", category="technical", state="included", evidence_ids=["a"])
+        report = dict(requirements=[row], ats=dict(keywords=dict(low_confidence=True)))
+        base = competitiveness(report, 75)
+        report["project_bullets"] = ["p"]
+        self.assertEqual(competitiveness(report, 75)["score"], base["score"])
+
     def test_scope(self):
         for q, required, optional in [
             ("JavaScript (TypeScript is a plus)", "javascript", "typescript"),
