@@ -364,6 +364,7 @@ def preview_cv(
                         best = idx
                 except LookupError as exc:
                     variants.append(dict(index=idx, error=str(exc), parents=origins, base=best))
+
             # Recheck shortlisted combinations against the full semantic verifier, then render finalists.
             def semantic_rank(plan):
                 pending = remaining_evidence(analysis["requirements"], {k: texts[k] for k in plan}, profile)
