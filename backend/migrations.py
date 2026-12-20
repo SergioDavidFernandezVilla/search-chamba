@@ -3,7 +3,7 @@
 import sqlite3
 from pathlib import Path
 
-VERSION = 10
+VERSION = 11
 
 
 def execute_schema(db, sql):
@@ -153,6 +153,15 @@ def ats2(db):
         format TEXT NOT NULL CHECK(format IN ('pdf','docx')))""")
 
 
+def report_history(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS cv_report_history(
+        version_id INTEGER REFERENCES cv_versions(id) ON DELETE CASCADE,
+        revision TEXT, report TEXT, packet TEXT, reviewer TEXT, critique TEXT, reviewed_at TEXT,
+        archived_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
+    db.execute("CREATE INDEX IF NOT EXISTS cv_history_version ON cv_report_history(version_id, archived_at)")
+    db.execute("CREATE TABLE IF NOT EXISTS mail_cursors(account TEXT PRIMARY KEY, token TEXT NOT NULL)")
+
+
 def migrate(db):
     db.execute("PRAGMA foreign_keys=ON")
     current = db.execute("PRAGMA user_version").fetchone()[0]
@@ -166,7 +175,7 @@ def migrate(db):
         db.execute("BEGIN IMMEDIATE")
         current = db.execute("PRAGMA user_version").fetchone()[0]
         for version, step in enumerate(
-            (bootstrap, compatibility, calibration, automation, identities, inbox, answer_history, cv_versions, cv_reports, ats2), 1
+            (bootstrap, compatibility, calibration, automation, identities, inbox, answer_history, cv_versions, cv_reports, ats2, report_history), 1
         ):
             if current < version:
                 step(db)

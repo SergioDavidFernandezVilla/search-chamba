@@ -61,10 +61,16 @@ def revision(job, profile, *, legacy=False):
 def revisions(job, profile):
     valid = {revision(job, profile)}
     data = json.loads(job["llm_rationale_json"] or "{}")
-    if "keyword_overrides" not in data and "cv_report" not in data:
-        valid.add(revision(job, profile, legacy=True))
+    data.pop("keyword_overrides", None)
+    data.pop("cv_report", None)
+    states = [job["status"]]
     if job["status"] == "ready_for_review":
-        valid.add(revision(dict(job, status="scored"), profile))
+        states.append("scored")
+    for status in states:
+        candidate = dict(job, status=status)
+        valid.add(revision(candidate, profile))
+        candidate["llm_rationale_json"] = json.dumps(data)
+        valid.add(revision(candidate, profile, legacy=True))
     return valid
 
 

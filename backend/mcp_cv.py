@@ -461,7 +461,7 @@ def generate_cv(
     if not report["ats"]["document_pass"]:
         raise LookupError(report["ats"].get("next_step") or "Revisa la extracción y el orden de PDF y Word antes de guardar.")
     with reader() as db:
-        report.update(engine=engine, model=model, screening=ats2.screening(db, job, analysis, form))
+        report.update(revision_format=2, engine=engine, model=model, screening=ats2.screening(db, job, analysis, form))
     packet = redact(
         dict(
             job={k: clean(job.get(k)) for k in ("title", "description", "location")},
@@ -500,10 +500,13 @@ def generate_cv(
             previous = json.loads(saved["report"])
             same = saved["revision"] == revision_token and previous == json.loads(json.dumps(report))
             if not same:
-                db.execute("""CREATE TABLE IF NOT EXISTS cv_report_history(
-                    version_id INTEGER REFERENCES cv_versions(id) ON DELETE CASCADE,
-                    revision TEXT, report TEXT, packet TEXT, reviewer TEXT, critique TEXT, reviewed_at TEXT,
-                    archived_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
+                from backend.migrations import report_history
+
+                report_history(db)
+                old_packet = db.execute("SELECT packet FROM ats_documents WHERE version_id=?", (version,)).fetchone()
+                if not old_packet:
+                    raise LookupError("Falta el documento original.")
+                keep = json.loads(old_packet[0]) == json.loads(json.dumps(packet))
                 db.execute(
                     """INSERT INTO cv_report_history(version_id,revision,report,packet,reviewer,critique,reviewed_at)
                     SELECT r.version_id,r.revision,r.report,d.packet,d.reviewer,d.critique,d.reviewed_at
@@ -515,9 +518,11 @@ def generate_cv(
                     (revision_token, json.dumps(report), version),
                 )
                 db.execute(
-                    """UPDATE ats_documents SET docx=?,digest=?,packet=?,reviewer=NULL,critique=NULL,reviewed_at=NULL
+                    """UPDATE ats_documents SET docx=?,digest=?,packet=?,
+                    reviewer=CASE WHEN ? THEN reviewer END,critique=CASE WHEN ? THEN critique END,
+                    reviewed_at=CASE WHEN ? THEN reviewed_at END
                     WHERE version_id=?""",
-                    (docx, sha256(docx).hexdigest(), json.dumps(packet), version),
+                    (docx, sha256(docx).hexdigest(), json.dumps(packet), keep, keep, keep, version),
                 )
             return dict(
                 changed=not same,

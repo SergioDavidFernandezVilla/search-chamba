@@ -363,6 +363,9 @@ class ATSApiAndPromotionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertTrue(any("perfil profesional" in err for err in stale["errors"]))
                 self.assertEqual(fr["errors"], [])
 
+                self.assertEqual(mcp_cv.get_cv_report(1)["active_version"], version)
+                self.assertEqual(mcp_cv.get_cv_report(1, version)["report"]["version"], version)
+
                 # Friendly filename on download.
                 dl = await client.get(f"/jobs/1/versions/{version}/pdf")
                 self.assertIn("Alex_Rivera_Backend_Engineer_Resume.pdf", dl.headers["content-disposition"])
@@ -373,3 +376,5 @@ class ATSApiAndPromotionTests(unittest.IsolatedAsyncioTestCase):
                 sent = await client.post(f"/jobs/1/versions/{version}/sent", json={"format": "docx"})
                 self.assertEqual(sent.status_code, 200)
                 self.assertEqual(sent.json()["format"], "docx")
+                repeat = await client.post(f"/jobs/1/versions/{version}/sent", json={"format": "pdf"})
+                self.assertEqual(repeat.status_code, 409)
