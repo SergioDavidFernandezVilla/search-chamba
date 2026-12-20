@@ -65,8 +65,6 @@ from backend.pipeline.tailor import Plan, select
 from backend.profile import load_profile
 
 _DEFAULT_RENDER_PDF = render_pdf
-
-
 _PREVIEW_SLOTS = BoundedSemaphore(2)
 
 

@@ -293,22 +293,35 @@ def outcomes(db):
     fit_bands = {}
     for key, raw, fmt, stage, hours, track, company, age in rows:
         if key not in jobs:
-            report = json.loads(raw)
-            name = report["screening"]["provider"] or "Sin confirmar"
-            score = report["diagnosis"]["quality"]
+            try:
+                report = json.loads(raw or "{}")
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(report, dict):
+                continue
+            diagnosis = report.get("diagnosis")
+            if not isinstance(diagnosis, dict):
+                continue
+            score = diagnosis.get("quality")
+            if type(score) not in (int, float) or not 0 <= score <= 100:
+                continue
+            version = diagnosis.get("version", 3)
+            if type(version) is not int:
+                continue
+            name = (report.get("screening") or {}).get("provider") or "Sin confirmar"
             fit = report.get("percent")
             kw = (report.get("ats") or {}).get("keywords") or {}
             kw_pct = kw.get("percent")
             index = report["diagnosis"].get("fit") or {}
             value = index.get("score")
-            if value is not None and not index.get("provisional"):
+            if type(value) in (int, float) and 0 <= value <= 100 and not index.get("provisional"):
                 band = next(
                     (label for floor, label in [(90, "90–100"), (80, "80–89"), (70, "70–79"), (60, "60–69"), (0, "<60")] if value >= floor)
                 )
-                fit_bands[key] = (report["diagnosis"]["version"], band)
-            placement = report.get("ats", {}).get("placement") or {}
+                fit_bands[key] = (version, band)
+            placement = (report.get("ats") or {}).get("placement") or {}
             locations = placement.get("counts") or {}
-            words = report.get("ats", {}).get("summary_words")
+            words = (report.get("ats") or {}).get("summary_words")
             segments[key] = {
                 "Resumen": None if words is None else "Hasta 45 palabras" if words <= 45 else "Más de 45 palabras",
                 "Ubicación de evidencia": None
@@ -339,7 +352,7 @@ def outcomes(db):
                     fmt,
                     "95+" if score >= 95 else "80–94" if score >= 80 else "<80",
                     track or "general",
-                    report["diagnosis"].get("version", 3),
+                    version,
                 ),
                 [],
             )

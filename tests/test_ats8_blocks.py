@@ -1,6 +1,6 @@
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from backend import ats_diagnostics, mcp_ats3, mcp_cv, skill_gaps
 
@@ -54,3 +54,12 @@ class EvidenceTests(unittest.TestCase):
         bullet.es = "x" * 521
         bullet.variants["es"] = "TODO_COMPLETAR"
         self.assertIsNone(mcp_cv.spanish_project_line(bullet, []))
+
+    def test_legacy_outcomes_cannot_block_cv_preview(self):
+        db = Mock()
+        reports = ["{", "{}", '{"diagnosis":{"quality":85,"fit":{"score":82}}}', '{"diagnosis":{"quality":70,"fit":{"score":-1}}}']
+        db.execute.return_value = [(i, raw, "pdf", None, None, "dev", 1, 1) for i, raw in enumerate(reports)]
+        result = ats_diagnostics.outcomes(db)
+        self.assertEqual(len(result["calibration"]), 1)
+        self.assertEqual(result["calibration"][0]["version"], 3)
+        self.assertIsNone(result["calibration"][0]["rate"])
