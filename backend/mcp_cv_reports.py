@@ -7,6 +7,7 @@ from io import BytesIO
 from types import SimpleNamespace
 
 from pypdf import PdfReader
+from pypdf.errors import PdfReadError
 
 from backend import ats_diagnostics as ats2
 from backend import history, identities
@@ -85,7 +86,10 @@ def refresh_report(db, job, profile, item, packet):
     if len(keys) != len(data["achievements"]) or not set(keys) <= facts.keys():
         return
     pdf = history.version_pdf(db, job["id"], item["version"])
-    text = "\n".join(page.extract_text() or "" for page in PdfReader(BytesIO(pdf)).pages)
+    try:
+        text = "\n".join(page.extract_text() or "" for page in PdfReader(BytesIO(pdf)).pages)
+    except PdfReadError:
+        return False
     body = compact(text)
     visible = dict(zip(keys, data["achievements"], strict=True))
     if not all(compact(line) and compact(line) in body for line in visible.values()):

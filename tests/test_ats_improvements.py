@@ -363,7 +363,9 @@ class ATSApiAndPromotionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertTrue(any("perfil profesional" in err for err in stale["errors"]))
                 self.assertEqual(fr["errors"], [])
 
-                self.assertEqual(mcp_cv.get_cv_report(1)["active_version"], version)
+                current = mcp_cv.get_cv_report(1)
+                self.assertEqual(current["active_version"], version)
+                self.assertTrue(current["report"]["refresh_pending"])
                 self.assertEqual(mcp_cv.get_cv_report(1, version)["report"]["version"], version)
 
                 # Friendly filename on download.
