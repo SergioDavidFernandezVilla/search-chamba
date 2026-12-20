@@ -8,6 +8,7 @@ from contextlib import closing
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import BoundedSemaphore
 from typing import Annotated, Any
 
 from pydantic import Field
@@ -64,6 +65,7 @@ from backend.pipeline.tailor import Plan, select
 from backend.profile import load_profile
 
 _DEFAULT_RENDER_PDF = render_pdf
+_PREVIEW_SLOTS = BoundedSemaphore(2)
 
 
 def context(db, key):
@@ -81,9 +83,14 @@ def context(db, key):
 
 
 def spanish_project_line(bullet, forbidden):
-    approved = bullet.es or (getattr(bullet, "variants", None) or {}).get("es")
-    if approved and approved.strip():
-        return approved
+    for approved in (bullet.es, (getattr(bullet, "variants", None) or {}).get("es")):
+        if isinstance(approved, str) and approved.strip() and len(approved.strip()) <= 520:
+            try:
+                _check_do_not_claim(approved.strip(), forbidden)
+            except LookupError:
+                continue
+            if approved.strip().isprintable() and not re.search(r"@|https?://|www\.|\[omitido\]|TODO_COMPLETAR", approved, re.I):
+                return approved.strip()
     verbs = {"Built": "Desarrollé", "Implemented": "Implementé", "Designed": "Diseñé", "Developed": "Desarrollé"}
     objects = {"a REST API": "una API REST", "a web application": "una aplicación web", "unit tests": "pruebas unitarias"}
     match = re.fullmatch(
@@ -326,7 +333,11 @@ def preview_cv(
                     continue
                 for line in pool[idx].bullets:
                     sources.setdefault(line.id, (idx, line))
-            reqs = [r for r in analysis["requirements"] if r["status"] in ("met", "equivalent")]
+            reqs = [
+                r
+                for r in analysis["requirements"]
+                if r.get("quote_verified") and r["kind"] in ats8.WEIGHTS and r["status"] in ("met", "equivalent")
+            ]
             targets = [
                 t
                 for row in scan(scoped_job, analysis["requirements"], "", overrides=overrides)["terms"]
@@ -478,7 +489,7 @@ def preview_cv(
                 finally:
                     browser.close()
 
-        with ThreadPoolExecutor(max_workers=1) as executor:
+        with _PREVIEW_SLOTS, ThreadPoolExecutor(max_workers=1) as executor:
             best, variants = executor.submit(_run_with_browser).result()
     else:
         best, variants = evaluate_all(None)

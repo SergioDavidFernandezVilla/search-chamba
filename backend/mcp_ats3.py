@@ -12,7 +12,7 @@ from backend.dynamic import fingerprint, legacy_fingerprint
 from backend.mcp_ats import writer
 from backend.mcp_evaluations import Engine, Token, exclusion, token
 from backend.mcp_tools import JobId, reader, safe
-from backend.pipeline.assessment import technologies
+from backend.pipeline.assessment import GROUP, technologies
 from backend.pipeline.ats3 import VERSION
 from backend.pipeline.ats_inventory import fact_index, features, recover
 from backend.pipeline.privacy import redact, sensitive_names
@@ -107,14 +107,22 @@ def affected_skills(requirements, wanted):
     return sorted(found)
 
 
+def requested_skills(skills):
+    wanted: set[str] = set()
+    for value in skills:
+        skill = value.strip()
+        if len(skill) > 80 or not GROUP.fullmatch(skill):
+            raise LookupError("Usa una tecnología reconocida por elemento.")
+        wanted.update(*technologies(skill))
+    return wanted
+
+
 @safe
 def preview_skill_changes(job_ids: Batch, skills: Annotated[list[str], Field(min_length=1, max_length=20)]) -> dict[str, Any]:
     """Filtra por tecnologías en citas verificadas. Guarda solo job_ids con save_ats_batch. Revisa aparte los perfiles desactualizados."""
-    wanted: set[str] = set()
-    for skill in skills:
-        if len(skill) > 80 or not (groups := list(technologies(skill))):
-            raise LookupError("Usa tecnologías reconocidas por el catálogo.")
-        wanted.update(*groups)
+    if len(set(job_ids)) != len(job_ids):
+        raise LookupError("El lote contiene duplicados.")
+    wanted = requested_skills(skills)
     profile = load_profile()
     revisions = {fingerprint(profile), legacy_fingerprint(profile)}
     matches = {}
@@ -139,9 +147,9 @@ def preview_skill_changes(job_ids: Batch, skills: Annotated[list[str], Field(min
         return dict(**result, revision=None, items=[])
     _, digest, frames = prepare_batch(keys)
     items = []
-    for _, new, summary in frames:
+    for job, new, summary in frames:
         hits = affected_skills(new["requirements"], wanted)
-        if not hits:
+        if hits != matches[job["id"]]:
             raise LookupError("Las citas cambiaron. Repite la consulta.")
         items.append(dict(**summary, technologies=hits))
     return dict(**result, revision=digest, items=items)

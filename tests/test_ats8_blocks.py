@@ -1,6 +1,8 @@
+import json
 import unittest
+from contextlib import nullcontext
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from backend import ats_diagnostics, mcp_ats3, mcp_cv, skill_gaps
 
@@ -40,3 +42,49 @@ class EvidenceTests(unittest.TestCase):
         ats_diagnostics.compare_bands(bands)
         self.assertEqual(bands[0]["difference_pp"], 100)
         self.assertIsNone(bands[2]["difference_pp"])
+
+    def test_reject_partial_filter_and_duplicate_jobs(self):
+        self.assertEqual(mcp_ats3.requested_skills([" Python "]), {"python"})
+        with self.assertRaises(LookupError):
+            mcp_ats3.requested_skills(["Python and unknownstack"])
+        with self.assertRaises(LookupError):
+            mcp_ats3.preview_skill_changes([1, 1], ["Python"])
+
+    def test_invalid_spanish_variant_does_not_hide_fallback(self):
+        bullet = SimpleNamespace(es=" " * 3, variants={"es": "Implementé pruebas."}, text="Other")
+        self.assertEqual(mcp_cv.spanish_project_line(bullet, []), "Implementé pruebas.")
+        bullet.es = "x" * 521
+        bullet.variants["es"] = "TODO_COMPLETAR"
+        self.assertIsNone(mcp_cv.spanish_project_line(bullet, []))
+
+    def test_legacy_outcomes_cannot_block_cv_preview(self):
+        db = Mock()
+        reports = ["{", "{}", '{"diagnosis":{"quality":85,"fit":{"score":82}}}', '{"diagnosis":{"quality":70,"fit":{"score":-1}}}']
+        db.execute.return_value = [(i, raw, "pdf", None, None, "dev", 1, 1) for i, raw in enumerate(reports)]
+        result = ats_diagnostics.outcomes(db)
+        self.assertEqual(len(result["calibration"]), 1)
+        self.assertEqual(result["calibration"][0]["version"], 3)
+        self.assertIsNone(result["calibration"][0]["rate"])
+
+    def test_batch_only_rechecks_current_matching_jobs(self):
+        def job(revision, quote):
+            data = dict(profile_revision=revision, requirements=[dict(quote=quote, quote_verified=True)])
+            return dict(status="scored", llm_rationale_json=json.dumps(data))
+
+        db = Mock()
+        db.execute.return_value.fetchone.side_effect = [job("now", "Python"), job("old", "Python"), job("now", "Java"), None]
+        new = dict(requirements=[dict(quote="Python", quote_verified=True)])
+        with (
+            patch.object(mcp_ats3, "reader", return_value=nullcontext(db)),
+            patch.object(mcp_ats3, "load_profile"),
+            patch.object(mcp_ats3, "fingerprint", return_value="now"),
+            patch.object(mcp_ats3, "legacy_fingerprint", return_value="legacy"),
+            patch.object(mcp_ats3.maintenance, "editable", return_value=True),
+            patch.object(mcp_ats3, "prepare_batch", return_value=("stamp", "token", [({"id": 1}, new, {})])) as prepare,
+        ):
+            result = mcp_ats3.preview_skill_changes([1, 2, 3, 4], ["Python"])
+        prepare.assert_called_once_with([1])
+        self.assertEqual(result["job_ids"], [1])
+        self.assertEqual(result["needs_reevaluation"], [2])
+        self.assertEqual(result["skipped"], [4])
+        self.assertEqual(result["revision"], "token")

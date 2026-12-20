@@ -30,6 +30,9 @@ type Cohorts = {
     rejected: number
     rate: number | null
     rejection_rate: number | null
+    needed?: number
+    difference_pp?: number | null
+    comparison_n?: number
     interval: number[] | null
   }[]
   observations?: {
@@ -448,6 +451,9 @@ export function ATSDiagnostics({ id, report, checks }: { id: number; report: ATS
                 {row.rate == null
                   ? ' · Muestra insuficiente'
                   : ' · Entrevistas u ofertas ' + row.rate + '% · Rechazos ' + row.rejection_rate + '%'}
+                {!!row.needed && ` · Faltan ${row.needed} envíos maduros`}
+                {row.difference_pp != null &&
+                  ` · Frente al resto de la versión (n=${row.comparison_n}) · ${row.difference_pp} pp`}
                 {row.interval && ' · IC 95 % de entrevistas u ofertas ' + row.interval.join('–') + '%'}
               </p>
             ))}

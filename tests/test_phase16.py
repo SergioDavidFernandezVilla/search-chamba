@@ -102,14 +102,15 @@ class PositionTests(unittest.TestCase):
         with self.assertRaises(HTTPException), db:
             choose(db, 1, Choice(track="ai_systems", revision=revision("demo", row["llm_rationale_json"])))
 
-    @unittest.skipUnless(shutil.which("tectonic"), "Tectonic required")
+    @unittest.skipUnless(shutil.which("tectonic") or shutil.which("pdflatex"), "Tectonic or pdfLaTeX required")
     def test_three_pdfs(self):
         fake = Obj(ROOT=Path("."), settings=None, Settings=None, PLACEHOLDER=None)
         with patch.dict(sys.modules, {"backend.settings": fake}), TemporaryDirectory() as tmp:
             from backend.pipeline import tailor
 
             def cached(folder):
-                subprocess.run(["tectonic", "--only-cached", "resume.tex"], cwd=folder, check=True, capture_output=True, timeout=45)
+                cmd = ["tectonic", "--only-cached"] if shutil.which("tectonic") else ["pdflatex", "-no-shell-escape", "-halt-on-error"]
+                subprocess.run([*cmd, "resume.tex"], cwd=folder, check=True, capture_output=True, timeout=45)
                 return len(PdfReader(folder / "resume.pdf").pages)
 
             cv = example()
