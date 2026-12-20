@@ -43,14 +43,18 @@ def reader():
         yield db
 
 
+class LocalDataError(ValueError):
+    """Sanitized local-data error safe to share with the MCP client."""
+
+
 def safe(fn):
     @wraps(fn)
     def wrapper(*args, **kwargs):
         try:
             return fn(*args, **kwargs)
         except (sqlite3.Error, OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError):
-            # FastMCP forwards exception messages. Keep local paths and raw data out.
-            raise ValueError("Datos locales no disponibles. Verifica la base y su versión en Search Chamba.") from None
+            # Keep local paths and raw data out of tool failures.
+            raise LocalDataError("Datos locales no disponibles. Verifica la base y su versión en Search Chamba.") from None
 
     return wrapper
 

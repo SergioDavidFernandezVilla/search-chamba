@@ -32,7 +32,7 @@ async def gemini(client, mcp, model, prompt):
 
     listing = await mcp.list_tools()
     declarations = [
-        types.FunctionDeclaration(name=t.name, description=t.description, parameters_json_schema=t.inputSchema) for t in listing.tools
+        types.FunctionDeclaration(name=t.name, description=t.description, parameters_json_schema=t.input_schema) for t in listing.tools
     ]
     config = types.GenerateContentConfig(
         tools=[types.Tool(function_declarations=declarations)],
@@ -51,14 +51,14 @@ async def gemini(client, mcp, model, prompt):
         parts = []
         for call in response.function_calls:
             result = await mcp.call_tool(call.name, call.args or {})
-            payload = {"error": "Consulta inválida"} if result.isError else result.structuredContent
+            payload = {"error": "Consulta inválida"} if result.is_error else result.structured_content
             parts.append(types.Part(function_response=types.FunctionResponse(id=call.id, name=call.name, response=payload)))
         messages.extend([response.candidates[0].content, types.Content(role="user", parts=parts)])
 
 
 async def openai(client, mcp, model, prompt):
     listing = await mcp.list_tools()
-    tools = [dict(type="function", name=t.name, description=t.description, parameters=t.inputSchema, strict=False) for t in listing.tools]
+    tools = [dict(type="function", name=t.name, description=t.description, parameters=t.input_schema, strict=False) for t in listing.tools]
     messages = [dict(role="user", content=prompt)]
     for _ in range(6):
         response = await client.responses.create(
@@ -76,7 +76,7 @@ async def openai(client, mcp, model, prompt):
             break
         call = calls[0]
         result = await mcp.call_tool(call.name, json.loads(call.arguments))
-        payload = {"error": "Consulta inválida"} if result.isError else result.structuredContent
+        payload = {"error": "Consulta inválida"} if result.is_error else result.structured_content
         messages.extend(
             [*response.output, dict(type="function_call_output", call_id=call.call_id, output=json.dumps(payload, ensure_ascii=False))]
         )
@@ -94,11 +94,11 @@ async def main():
     async with session() as mcp:
         if args.provider == "check":
             tools = (await mcp.list_tools()).tools
-            if len(tools) != 10 or not all(t.annotations and t.annotations.readOnlyHint for t in tools):
+            if len(tools) != 10 or not all(t.annotations and t.annotations.read_only_hint for t in tools):
                 raise SystemExit("Se esperaban diez herramientas de lectura.")
             print(", ".join(t.name for t in tools))
             result = await mcp.call_tool("search_jobs", {"limit": 1})
-            if result.isError:
+            if result.is_error:
                 raise SystemExit("No se pudo consultar la base local.")
             print("MCP OK")
         elif args.provider == "gemini":
