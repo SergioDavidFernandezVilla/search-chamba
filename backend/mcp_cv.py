@@ -54,7 +54,7 @@ from backend.mcp_cv_validation import (
 )
 from backend.mcp_evaluations import Engine, ModelName, Token
 from backend.mcp_tools import JobId, lookup, reader, safe, settings
-from backend.pipeline import ats4, ats6
+from backend.pipeline import ats4, ats6, ats8
 from backend.pipeline.assistant_cv import coverage, launch_browser, render_pdf
 from backend.pipeline.ats_documents import documents
 from backend.pipeline.ats_keywords import metrics, scan
@@ -218,6 +218,7 @@ def build(job, profile, analysis, draft, weights=None, *, browser=None, full_che
     report["project_bullets"] = [b.id for group in cv.projects for b in group.bullets]
     report["display_order"] = list(physical)
     ats4.analyze(report, draft, physical, facts, scoped_job, analysis["requirements"], fill_ratio=render_meta.get("fill_ratio"))
+    report["potential"] = ats8.potential(report)
     report["ats"]["edits"] = list(edits)
     report["ats"]["overrides_hash"] = _overrides_hash(overrides)
     report["ats"]["fingerprint"] = sha256(
@@ -320,6 +321,11 @@ def preview_cv(
                         continue
                     if any(bullet.id in r["evidence_ids"] for r in reqs) or any(ats4.literal(wording or bullet.text, t) for t in targets):
                         sources[bullet.id] = (None, Line(id=bullet.id, wording=wording))
+            seed = pool[best]
+            texts = {k: line.wording or facts_map[k] for k, (_, line) in sources.items()}
+            budget = sum(len(texts[line.id]) for line in seed.bullets)
+            plans = ats8.combinations(texts, reqs, targets, ats4.literal, len(seed.bullets), budget + max(80, budget // 10))
+            catalog = dict(sources)
             visible = {}
             while sources and len(ordered) < len(pool[best].bullets):
                 chosen = max(
@@ -358,6 +364,32 @@ def preview_cv(
                         best = idx
                 except LookupError as exc:
                     variants.append(dict(index=idx, error=str(exc), parents=origins, base=best))
+            # Recheck shortlisted combinations against the full semantic verifier, then render finalists.
+            def semantic_rank(plan):
+                pending = remaining_evidence(analysis["requirements"], {k: texts[k] for k in plan}, profile)
+                return sum(ats8.WEIGHTS[r["kind"]] for r in pending)
+
+            seen = {tuple(sorted(line.id for line in d.bullets)) for d in draft_map.values()}
+            attempts = 0
+            for plan in sorted(plans, key=semantic_rank):
+                signature = tuple(sorted(plan))
+                if signature in seen:
+                    continue
+                seen.add(signature)
+                candidate = seed.model_copy(update={"bullets": [catalog[k][1] for k in plan]})
+                idx = len(variants)
+                try:
+                    _, result, _, _ = build(job, profile, analysis, candidate, weights, browser=browser, full_check=False)
+                    draft_map[idx] = candidate
+                    variants.append(dict(index=idx, report=public_report(result), optimized=redact(candidate.model_dump(), names)))
+                    if ats4.rank(result) > best_rank:
+                        best_rank = ats4.rank(result)
+                        best = idx
+                except LookupError as exc:
+                    variants.append(dict(index=idx, error=str(exc)))
+                attempts += 1
+                if attempts >= 2:
+                    break
         if evolve and best is not None:
             base = draft_map[best]
             optimized_base = ats4.optimize_lines(base, profile, scoped_job, analysis["requirements"])
@@ -419,6 +451,7 @@ def preview_cv(
         best, variants = evaluate_all(None)
     return dict(
         job_id=job_id,
+        optimizer=ats8.VERSION if evolve else None,
         best_index=best,
         variants=variants,
         instructions="Ninguna variante superó la revisión completa. Corrige los errores antes de generar."

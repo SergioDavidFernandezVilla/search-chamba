@@ -10,7 +10,7 @@ from pypdf import PdfReader
 
 from backend import ats_diagnostics as ats2
 from backend import history, identities
-from backend.pipeline import ats4
+from backend.pipeline import ats4, ats8
 from backend.pipeline.assistant_cv import coverage
 from backend.pipeline.ats_inventory import fact_index
 from backend.pipeline.ats_keywords import metrics
@@ -106,6 +106,7 @@ def refresh_report(db, job, profile, item, packet):
     result = coverage(scoped_job, analysis["requirements"], index, profile, cv)
     item["saved_percent"] = item["percent"]
     item.update(result)
+    item["potential"] = ats8.potential(result)
     measured = metrics(scoped_job, analysis["requirements"], text, item["ats"]["checked_fields"], keys, facts, result, overrides=overrides)
     measured.pop("readability")
     item["ats"].update(measured)

@@ -50,6 +50,14 @@ type Report = ATSVersion & {
   version: number
   created_at: string
   stale: boolean
+  refresh_pending?: boolean
+  potential?: {
+    version: string
+    profile_ceiling: number | null
+    recoverable_points: number | null
+    omitted: string[]
+    unverified: string[]
+  }
   engine: string
   language: string
   headline: string
@@ -236,6 +244,18 @@ export function TailoredCV({ job, onPromoted }: { job: Detail; onPromoted?: (job
             <strong className="cv-alert">
               Cambió la vacante, la evaluación o el perfil. Revisa esta versión antes de usarla.
             </strong>
+          )}
+          {r.refresh_pending && <strong className="cv-alert">No se pudo actualizar este diagnóstico.</strong>}
+          {!r.stale && !r.refresh_pending && r.potential && r.potential.profile_ceiling !== null && (
+            <details>
+              <summary>
+                ATS {r.potential.version} · Cobertura del perfil {r.potential.profile_ceiling}% ·{' '}
+                {r.potential.recoverable_points} puntos por recuperar
+              </summary>
+              <p>Es un límite teórico según las evidencias disponibles. El espacio del CV puede reducirlo.</p>
+              <p>Con evidencia fuera del CV: {r.potential.omitted.join(', ') || 'Ninguno'}</p>
+              <p>Sin verificar: {r.potential.unverified.join(', ') || 'Ninguno'}</p>
+            </details>
           )}
           {r.ats && <ATSDiagnostics key={r.version} id={id} report={r} checks={r.ats} />}
           {r.ats && (
