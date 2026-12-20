@@ -110,7 +110,7 @@ def affected_skills(requirements, wanted):
 @safe
 def preview_skill_changes(job_ids: Batch, skills: Annotated[list[str], Field(min_length=1, max_length=20)]) -> dict[str, Any]:
     """Filtra por tecnologías en citas verificadas. Guarda solo job_ids con save_ats_batch. Revisa aparte los perfiles desactualizados."""
-    wanted = set()
+    wanted: set[str] = set()
     for skill in skills:
         if len(skill) > 80 or not (groups := list(technologies(skill))):
             raise LookupError("Usa tecnologías reconocidas por el catálogo.")
