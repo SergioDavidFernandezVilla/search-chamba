@@ -99,6 +99,7 @@ TITLE_STOP = frozenset(
 
 def canonical_claim(value):
     """Only compare equivalent spellings. Never rewrite the stored source."""
+    value = re.sub(r"\bAPI REST\b", "REST API", value, flags=re.I)
     return SPELLING_RX.sub(lambda m: SPELLINGS[m.group().casefold()], value)
 
 

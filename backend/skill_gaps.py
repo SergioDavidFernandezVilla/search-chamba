@@ -235,6 +235,16 @@ def snapshot(db):
     return dict(total=total, duplicates=dupes, market=market, unique=unique, evaluated=evaluated, jobs=data)
 
 
+def project_pairs(jobs, allowed):
+    demand = Counter()
+    for job, _, gaps, _ in jobs:
+        if not job["active"] or job["decision"] == "blocked":
+            continue
+        missing = {next(iter(group)) for group, weight in gaps if weight == 4 and len(group) == 1}
+        demand.update(combinations(sorted(missing & allowed), 2))
+    return sorted((pair for pair in demand if demand[pair] >= 2), key=lambda pair: (-demand[pair], pair))[:3]
+
+
 def simulate(dataset, profile, *, scope="active", track="", minimum=0, selected=(), mandatory=False):
     proven, stack, declared, partial = inventory(profile)
     base = proven | stack
@@ -337,6 +347,15 @@ def simulate(dataset, profile, *, scope="active", track="", minimum=0, selected=
     for title, tech, proof in PROJECTS:
         keys = sorted(set(map(canonical, tech.split("|"))))
         catalog.append(dict(title=title, keys=keys, proof=proof, **impact(set(keys))))
+    for pair in project_pairs(jobs, {q["key"] for q in choices}):
+        if any(item["keys"] == list(pair) for item in catalog):
+            continue
+        first, second = map(label, pair)
+        proof = (
+            f"Procesa un lote de vacantes sintéticas con {first} y {second}. "
+            "Documenta el papel de cada tecnología, prueba duplicados y fallos, y publica tiempos reproducibles."
+        )
+        catalog.append(dict(title=f"Laboratorio de vacantes con {first} y {second}", keys=list(pair), proof=proof, **impact(set(pair))))
     catalog.sort(key=lambda x: (-x["gain"], -x["improved"], x["title"]))
     best = []
     for size in (2, 3):

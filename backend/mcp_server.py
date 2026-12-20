@@ -1,6 +1,7 @@
 """Search Chamba MCP. Standalone stdio by default, opt-in authenticated HTTP on loopback."""
 
 import argparse
+import asyncio
 import os
 import re
 from functools import wraps
@@ -21,13 +22,14 @@ INSTRUCTIONS = (
 )
 
 
-def mcp_handler(tool):
-    # MCP 2 runs sync tools concurrently. Preserve the existing serialized execution
-    # (including desktop approval) and expose only the expected, sanitized failures.
+def mcp_handler(tool, *, write=False):
+    # Keep desktop prompts serialized on the main thread.
     @wraps(tool)
     async def handler(*args, **kwargs):
         try:
-            return tool(*args, **kwargs)
+            if write:
+                return tool(*args, **kwargs)
+            return await asyncio.to_thread(tool, *args, **kwargs)
         except LocalDataError as exc:
             raise ToolError(str(exc)) from None
         except LookupError as exc:
@@ -67,6 +69,7 @@ def build_server(*, writes=False, evaluations=False):
             mcp_cv.preview_cv,
             *mcp_ats.READS,
             mcp_ats3.preview_ats_batch,
+            mcp_ats3.preview_skill_changes,
             mcp_ats3.ats_evidence_map,
             mcp_ats3.get_blind_competencies,
         ):
@@ -77,7 +80,7 @@ def build_server(*, writes=False, evaluations=False):
         server.tool(
             annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False),
             structured_output=True,
-        )(mcp_handler(mcp_evaluations.review_evaluation_queue))
+        )(mcp_handler(mcp_evaluations.review_evaluation_queue, write=True))
 
         for tool in (*mcp_evaluations.WRITES, mcp_cv.generate_cv, *mcp_ats.WRITES, mcp_ats3.save_ats_batch, *(WRITES if writes else ())):
             flags = ToolAnnotations(
@@ -86,7 +89,7 @@ def build_server(*, writes=False, evaluations=False):
                 idempotent_hint=tool.__name__ == "save_job",
                 open_world_hint=False,
             )
-            server.tool(annotations=flags, structured_output=True)(mcp_handler(tool))
+            server.tool(annotations=flags, structured_output=True)(mcp_handler(tool, write=True))
     return server
 
 
