@@ -54,7 +54,7 @@ from backend.mcp_cv_validation import (
 )
 from backend.mcp_evaluations import Engine, ModelName, Token
 from backend.mcp_tools import JobId, lookup, reader, safe, settings
-from backend.pipeline import ats4, ats6
+from backend.pipeline import ats4, ats6, ats8
 from backend.pipeline.assistant_cv import coverage, launch_browser, render_pdf
 from backend.pipeline.ats_documents import documents
 from backend.pipeline.ats_keywords import metrics, scan
@@ -218,6 +218,7 @@ def build(job, profile, analysis, draft, weights=None, *, browser=None, full_che
     report["project_bullets"] = [b.id for group in cv.projects for b in group.bullets]
     report["display_order"] = list(physical)
     ats4.analyze(report, draft, physical, facts, scoped_job, analysis["requirements"], fill_ratio=render_meta.get("fill_ratio"))
+    report["potential"] = ats8.potential(report)
     report["ats"]["edits"] = list(edits)
     report["ats"]["overrides_hash"] = _overrides_hash(overrides)
     report["ats"]["fingerprint"] = sha256(
@@ -228,6 +229,22 @@ def build(job, profile, analysis, draft, weights=None, *, browser=None, full_che
     report["ats"]["summary_words"] = len(draft.summary.split())
     report.update(strategy=draft.strategy, diagnosis=ats2.diagnose(report, analysis, draft, lines, weights))
     return pdf, report, lines, docx
+
+
+def remaining_evidence(requirements, visible, profile):
+    """Keep compound criteria active until the selected wording proves the whole clause."""
+    from backend.pipeline.assessment import Requirement, audit
+
+    rows = []
+    for r in requirements:
+        if r.get("quote_verified") and r["kind"] != "contract":
+            rows.append(Requirement.model_validate({k: r[k] for k in Requirement.model_fields if k in r}))
+    checked = audit(rows, [row.quote for row in rows], visible, profile)
+    pending = []
+    for row, result in zip(rows, checked, strict=True):
+        if row.status in ("met", "equivalent") and result["status"] not in ("met", "equivalent"):
+            pending.append(row.model_dump())
+    return pending
 
 
 @safe
@@ -304,6 +321,12 @@ def preview_cv(
                         continue
                     if any(bullet.id in r["evidence_ids"] for r in reqs) or any(ats4.literal(wording or bullet.text, t) for t in targets):
                         sources[bullet.id] = (None, Line(id=bullet.id, wording=wording))
+            seed = pool[best]
+            texts = {k: line.wording or facts_map[k] for k, (_, line) in sources.items()}
+            budget = sum(len(texts[line.id]) for line in seed.bullets)
+            plans = ats8.combinations(texts, reqs, targets, ats4.literal, len(seed.bullets), budget + max(80, budget // 10))
+            catalog = dict(sources)
+            visible = {}
             while sources and len(ordered) < len(pool[best].bullets):
                 chosen = max(
                     sources,
@@ -319,7 +342,8 @@ def preview_cv(
                 parent, line = sources.pop(chosen)
                 origins.append(dict(parent=parent, id=chosen))
                 ordered.append(line)
-                remaining = [r for r in remaining if chosen not in r["evidence_ids"]]
+                visible[chosen] = line.wording or facts_map[chosen]
+                remaining = remaining_evidence(analysis["requirements"], visible, profile)
             if ordered != pool[best].bullets:
                 hybrid = pool[best].model_copy(update={"bullets": ordered})
                 idx = len(variants)
@@ -340,6 +364,33 @@ def preview_cv(
                         best = idx
                 except LookupError as exc:
                     variants.append(dict(index=idx, error=str(exc), parents=origins, base=best))
+
+            # Recheck shortlisted combinations against the full semantic verifier, then render finalists.
+            def semantic_rank(plan):
+                pending = remaining_evidence(analysis["requirements"], {k: texts[k] for k in plan}, profile)
+                return sum(ats8.WEIGHTS[r["kind"]] for r in pending)
+
+            seen = {tuple(sorted(line.id for line in d.bullets)) for d in draft_map.values()}
+            attempts = 0
+            for plan in sorted(plans, key=semantic_rank):
+                signature = tuple(sorted(plan))
+                if signature in seen:
+                    continue
+                seen.add(signature)
+                candidate = seed.model_copy(update={"bullets": [catalog[k][1] for k in plan]})
+                idx = len(variants)
+                try:
+                    _, result, _, _ = build(job, profile, analysis, candidate, weights, browser=browser, full_check=False)
+                    draft_map[idx] = candidate
+                    variants.append(dict(index=idx, report=public_report(result), optimized=redact(candidate.model_dump(), names)))
+                    if ats4.rank(result) > best_rank:
+                        best_rank = ats4.rank(result)
+                        best = idx
+                except LookupError as exc:
+                    variants.append(dict(index=idx, error=str(exc)))
+                attempts += 1
+                if attempts >= 2:
+                    break
         if evolve and best is not None:
             base = draft_map[best]
             optimized_base = ats4.optimize_lines(base, profile, scoped_job, analysis["requirements"])
@@ -401,6 +452,7 @@ def preview_cv(
         best, variants = evaluate_all(None)
     return dict(
         job_id=job_id,
+        optimizer=ats8.VERSION if evolve else None,
         best_index=best,
         variants=variants,
         instructions="Ninguna variante superó la revisión completa. Corrige los errores antes de generar."
@@ -410,11 +462,18 @@ def preview_cv(
 
 
 @safe
-def get_cv_report(job_id: JobId) -> dict[str, Any]:
-    """Consulta la cobertura ATS local y los faltantes del último borrador sin devolver PDF ni contacto."""
+def get_cv_report(job_id: JobId, version: JobId | None = None) -> dict[str, Any]:
+    """Consulta una versión explícita o el CV activo. Sin activo, usa el último borrador."""
     with reader() as db:
         result = reports(db, job_id)
-    return dict(job_id=job_id, report=public_report(result[0]) if result else None)
+        row = db.execute("SELECT status,llm_rationale_json FROM jobs WHERE id=?", (job_id,)).fetchone()
+    active = (json.loads(row[1] or "{}").get("cv_report") or {}).get("version") if row[0] == "ready_for_review" else None
+    latest = result[0]["version"] if result else None
+    target = version or active or latest
+    selected = next((r for r in result if r["version"] == target), None)
+    if target and not selected:
+        raise LookupError("La versión no tiene informe para esta vacante.")
+    return dict(job_id=job_id, active_version=active, latest_version=latest, report=public_report(selected) if selected else None)
 
 
 @safe
@@ -436,7 +495,7 @@ def generate_cv(
     if not report["ats"]["document_pass"]:
         raise LookupError(report["ats"].get("next_step") or "Revisa la extracción y el orden de PDF y Word antes de guardar.")
     with reader() as db:
-        report.update(engine=engine, model=model, screening=ats2.screening(db, job, analysis, form))
+        report.update(revision_format=2, engine=engine, model=model, screening=ats2.screening(db, job, analysis, form))
     packet = redact(
         dict(
             job={k: clean(job.get(k)) for k in ("title", "description", "location")},
@@ -470,10 +529,38 @@ def generate_cv(
         version = db.execute(
             """SELECT id FROM cv_versions WHERE job_id=? AND content_hash=? AND pdf_sha256=?""", (job_id, job["content_hash"], checksum)
         ).fetchone()[0]
-        if db.execute("SELECT 1 FROM tailored_cv_reports WHERE version_id=?", (version,)).fetchone():
+        saved = db.execute("SELECT revision,report FROM tailored_cv_reports WHERE version_id=?", (version,)).fetchone()
+        if saved:
+            previous = json.loads(saved["report"])
+            same = saved["revision"] == revision_token and previous == json.loads(json.dumps(report))
+            if not same:
+                from backend.migrations import report_history
+
+                report_history(db)
+                old_packet = db.execute("SELECT packet FROM ats_documents WHERE version_id=?", (version,)).fetchone()
+                if not old_packet:
+                    raise LookupError("Falta el documento original.")
+                keep = json.loads(old_packet[0]) == json.loads(json.dumps(packet))
+                db.execute(
+                    """INSERT INTO cv_report_history(version_id,revision,report,packet,reviewer,critique,reviewed_at)
+                    SELECT r.version_id,r.revision,r.report,d.packet,d.reviewer,d.critique,d.reviewed_at
+                    FROM tailored_cv_reports r JOIN ats_documents d ON d.version_id=r.version_id WHERE r.version_id=?""",
+                    (version,),
+                )
+                db.execute(
+                    "UPDATE tailored_cv_reports SET revision=?,report=? WHERE version_id=?",
+                    (revision_token, json.dumps(report), version),
+                )
+                db.execute(
+                    """UPDATE ats_documents SET docx=?,digest=?,packet=?,
+                    reviewer=CASE WHEN ? THEN reviewer END,critique=CASE WHEN ? THEN critique END,
+                    reviewed_at=CASE WHEN ? THEN reviewed_at END
+                    WHERE version_id=?""",
+                    (docx, sha256(docx).hexdigest(), json.dumps(packet), keep, keep, keep, version),
+                )
             return dict(
-                changed=False,
-                result="duplicate",
+                changed=not same,
+                result="duplicate" if same else "refreshed",
                 job_id=job_id,
                 version=version,
                 report=public_report(report),

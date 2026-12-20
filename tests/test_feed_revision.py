@@ -29,3 +29,20 @@ class FeedRevision(IsolatedAsyncioTestCase):
         args = (90, "confirmed", None, None, raw, "scored", datetime.now(UTC), 75)
         self.assertEqual(queue_rank(*args, "old")[1], "clear")
         self.assertEqual(queue_rank(*args, "new"), (None, "review"))
+
+    def test_stale_score_does_not_consume_limit(self):
+        from backend.pipeline.__main__ import batch
+
+        folder = self.enterContext(TemporaryDirectory())
+        db = database(Path(folder) / "test.db")
+        self.addCleanup(db.close)
+        db.execute("INSERT INTO companies VALUES(1,'Acme','lever','acme',1,NULL)")
+        for key, revision in [(1, "current"), (2, "old")]:
+            raw = json.dumps(dict(requirements=[], decision="clear", profile_revision=revision))
+            db.execute(
+                """INSERT INTO jobs(id,company_id,external_id,title,url,description,content_hash,first_seen_at,
+                status,match_score,remote_eligible,llm_rationale_json)
+                VALUES(?,1,?,'Developer',?,'Python','abc',?,'scored',90,'confirmed',?)""",
+                (key, str(key), f"https://example.org/{key}", f"2026-01-0{key}", raw),
+            )
+        self.assertEqual([row[0] for row in batch(db, "current", 75, 1, False)], [1])

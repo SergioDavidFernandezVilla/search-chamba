@@ -311,16 +311,42 @@ class ATSApiAndPromotionTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(dup["changed"])
             self.assertEqual(dup["result"], "duplicate")
             version = first["version"]
+            with closing(fake_connect()) as conn, conn:
+                conn.execute("UPDATE tailored_cv_reports SET revision='old'")
+            refreshed = mcp_cv.generate_cv(1, ctx["revision"], "gemini", "test", draft)
+            self.assertEqual(refreshed["result"], "refreshed")
+            with closing(fake_connect()) as conn:
+                self.assertEqual(conn.execute("SELECT revision FROM cv_report_history").fetchone()[0], "old")
 
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=app),
                 headers={"X-Chamba": "1"},
                 base_url="http://testserver",
             ) as client:
+                from backend.mcp_cv_reports import revision, revisions
+
+                with closing(fake_connect()) as conn:
+                    job = dict(conn.execute("SELECT * FROM jobs WHERE id=1").fetchone())
+                legacy = revision(job, profile, legacy=True)
+                self.assertIn(legacy, revisions(job, profile))
+                self.assertNotIn(legacy, revisions(dict(job, title="Changed"), profile))
+
+                active = dict(job, status="ready_for_review")
+                self.assertIn(ctx["revision"], revisions(active, profile))
+                self.assertNotIn(ctx["revision"], revisions(dict(active, title="Changed"), profile))
+
                 # Keyword override works on scored job.
                 ov = await client.put("/jobs/1/keyword-overrides", json={"term": "ci/cd", "kind": "ignored"})
                 self.assertEqual(ov.status_code, 200)
                 self.assertEqual(ov.json()["keyword_overrides"], {"ci/cd": "ignored"})
+
+                with closing(fake_connect()) as conn, conn:
+                    conn.execute("UPDATE tailored_cv_reports SET revision='obsolete'")
+                rejected = await client.post(f"/jobs/1/versions/{version}/promote")
+                self.assertEqual(rejected.status_code, 409)
+                self.assertFalse((resumes_dir / "1.pdf").exists())
+                with closing(fake_connect()) as conn, conn:
+                    conn.execute("UPDATE tailored_cv_reports SET revision=?", (ctx["revision"],))
 
                 # Promote activates the PDF for FinalReview and moves to ready_for_review.
                 pr = await client.post(f"/jobs/1/versions/{version}/promote")
@@ -332,7 +358,15 @@ class ATSApiAndPromotionTests(unittest.IsolatedAsyncioTestCase):
                 # Final review passes on the promoted MCP CV.
                 with closing(fake_connect()) as check_db:
                     fr = final_review.inspect(check_db, 1, resumes_dir, profile, 75)
+                    changed = profile.model_copy(update={"education": "Changed"})
+                    stale = final_review.inspect(check_db, 1, resumes_dir, changed, 75)
+                    self.assertTrue(any("perfil profesional" in err for err in stale["errors"]))
                 self.assertEqual(fr["errors"], [])
+
+                current = mcp_cv.get_cv_report(1)
+                self.assertEqual(current["active_version"], version)
+                self.assertTrue(current["report"]["refresh_pending"])
+                self.assertEqual(mcp_cv.get_cv_report(1, version)["report"]["version"], version)
 
                 # Friendly filename on download.
                 dl = await client.get(f"/jobs/1/versions/{version}/pdf")
@@ -344,3 +378,5 @@ class ATSApiAndPromotionTests(unittest.IsolatedAsyncioTestCase):
                 sent = await client.post(f"/jobs/1/versions/{version}/sent", json={"format": "docx"})
                 self.assertEqual(sent.status_code, 200)
                 self.assertEqual(sent.json()["format"], "docx")
+                repeat = await client.post(f"/jobs/1/versions/{version}/sent", json={"format": "pdf"})
+                self.assertEqual(repeat.status_code, 409)

@@ -113,13 +113,42 @@ async def process(db, client, job, profile, threshold, folder, filter_only=False
                 (job["id"], json.dumps(ids), json.dumps([a.model_dump() for a in answers]), str(target)),
             )
             from backend.history import archive_cv
+            from backend.pdf_store import publish
 
             archive_cv(db, job["id"], job["content_hash"], track, staged, report.get("sha256"))
-            staged.replace(target)
+            publish(db, staged, target)
     return "ready_for_review"
 
 
+def batch(db, revision, threshold, limit, filter_only):
+    from .assessment import outdated
+
+    def current(raw):
+        data = json.loads(raw or "{}")
+        return not outdated(data, revision)
+
+    db.create_function("current_evaluation", 1, current)
+    try:
+        return db.execute(
+            """SELECT j.*,c.name AS company FROM jobs j JOIN companies c
+            ON j.company_id=c.id WHERE c.active AND j.duplicate_of IS NULL AND NOT EXISTS
+            (SELECT 1 FROM vacancy_checks v WHERE v.job_id=j.id AND v.state<>'active')
+            AND NOT EXISTS (SELECT 1 FROM jobs s WHERE s.duplicate_of=j.id AND s.status='submitted')
+            AND (j.status='new' OR
+            (? AND j.status='scored' AND remote_eligible IN ('confirmed','likely') AND match_score>=?
+            AND json_extract(j.llm_rationale_json,'$.decision')='clear'
+            AND json_extract(j.llm_rationale_json,'$.cv_report.errors[0]') IS NULL
+            AND current_evaluation(j.llm_rationale_json)))
+            ORDER BY first_seen_at DESC,j.id DESC LIMIT ?""",
+            (not filter_only, threshold, limit),
+        ).fetchall()
+    finally:
+        db.create_function("current_evaluation", 1, None)
+
+
 async def run(args):
+    from backend.dynamic import fingerprint
+
     threshold = settings.min_match_score
     if not 0 <= threshold <= 100:
         raise ValueError("MIN_MATCH_SCORE debe estar entre 0 y 100")
@@ -128,17 +157,7 @@ async def run(args):
     with closing(database()) as db:
         db.row_factory = sqlite3.Row
         prepare(db)
-        jobs = db.execute(
-            """SELECT j.*,c.name AS company FROM jobs j JOIN companies c
-            ON j.company_id=c.id WHERE c.active AND NOT EXISTS
-            (SELECT 1 FROM vacancy_checks v WHERE v.job_id=j.id AND v.state<>'active')
-            AND (j.status='new' OR
-            (? AND j.status='scored' AND remote_eligible IN ('confirmed','likely') AND match_score>=?
-            AND json_extract(j.llm_rationale_json,'$.decision')='clear'
-                     AND json_extract(j.llm_rationale_json,'$.cv_report.errors[0]') IS NULL))
-            ORDER BY first_seen_at DESC LIMIT ?""",
-            (not args.filter_only, threshold, args.limit),
-        ).fetchall()
+        jobs = batch(db, fingerprint(profile), threshold, args.limit, args.filter_only)
         async with httpx.AsyncClient(timeout=settings.llm_timeout_seconds) as client:
             for row in jobs:
                 try:

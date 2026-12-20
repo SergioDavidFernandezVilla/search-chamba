@@ -102,8 +102,18 @@ def scan(db, client, apps, account="primary", bearer=None):
     cohort = ",".join(str(a["id"]) + "|".join(a.get("addresses", ())) for a in apps)
     with db:
         db.execute("DELETE FROM mail_checked WHERE checked_at<datetime('now','-31 days')")
+        db.execute("CREATE TABLE IF NOT EXISTS mail_cursors(account TEXT PRIMARY KEY, token TEXT NOT NULL)")
+    cursor = db.execute("SELECT token FROM mail_cursors WHERE account=?", (account,)).fetchone()
+    if cursor:
+        params["pageToken"] = cursor[0]
     for _ in range(5):
-        result = client.get(gmail.MESSAGES, headers=headers, params=params).raise_for_status().json()
+        page = client.get(gmail.MESSAGES, headers=headers, params=params)
+        if page.status_code == 400 and "pageToken" in params:
+            with db:
+                db.execute("DELETE FROM mail_cursors WHERE account=?", (account,))
+            params.pop("pageToken")
+            page = client.get(gmail.MESSAGES, headers=headers, params=params)
+        result = page.raise_for_status().json()
         for ref in result.get("messages", []):
             mid = ref["id"]
             if (
@@ -126,6 +136,8 @@ def scan(db, client, apps, account="primary", bearer=None):
             )
             checked += 1
             if response.status_code == 404:
+                with db:
+                    db.execute("INSERT OR IGNORE INTO mail_checked(digest) VALUES(?)", (digest,))
                 continue
             message = response.raise_for_status().json()
             if message["id"] != mid:
@@ -140,6 +152,11 @@ def scan(db, client, apps, account="primary", bearer=None):
             else:
                 with db:
                     db.execute("INSERT OR IGNORE INTO mail_checked(digest) VALUES(?)", (digest,))
+        with db:
+            if result.get("nextPageToken"):
+                db.execute("INSERT OR REPLACE INTO mail_cursors VALUES(?,?)", (account, result["nextPageToken"]))
+            else:
+                db.execute("DELETE FROM mail_cursors WHERE account=?", (account,))
         if not result.get("nextPageToken"):
             return dict(added=added, checked=checked, limited=False)
         params["pageToken"] = result["nextPageToken"]

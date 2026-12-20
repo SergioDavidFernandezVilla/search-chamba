@@ -41,12 +41,22 @@ def create(archive, cfg=settings, blocklist=BLOCKLIST):
         for pdf in cfg.resumes_output_dir.glob("*.pdf"):
             if re.fullmatch(r"[0-9]+[.]pdf", pdf.name) and not pdf.is_symlink():
                 files["resumes/" + pdf.name] = pdf
+        with closing(sqlite3.connect(snapshot)) as check:
+            for (key,) in check.execute("SELECT job_id FROM applications WHERE resume_pdf_path IS NOT NULL"):
+                if f"resumes/{key}.pdf" not in files:
+                    raise ValueError(f"Falta resumes/{key}.pdf")
         hashes = {}
-        with ZipFile(archive, "x", ZIP_DEFLATED) as out:
+        candidate = snapshot.parent / "candidate.zip"
+        with ZipFile(candidate, "x", ZIP_DEFLATED) as out:
             for name, path in files.items():
                 hashes[name] = checksum(path)
                 out.write(path, name)
             out.writestr("manifest.json", json.dumps(hashes))
+        restore(candidate, snapshot.parent / "verified")
+        from shutil import copyfileobj
+
+        with candidate.open("rb") as src, archive.open("xb") as dest_file:
+            copyfileobj(src, dest_file)
 
 
 def checksum(path):
@@ -76,8 +86,9 @@ def restore(archive, target):
         with closing(sqlite3.connect(root / "jobs.db")) as db, db:
             for (job,) in db.execute("SELECT job_id FROM applications WHERE resume_pdf_path IS NOT NULL").fetchall():
                 pdf = Path("resumes") / f"{job}.pdf"
-                if (root / pdf).is_file():
-                    db.execute("UPDATE applications SET resume_pdf_path=? WHERE job_id=?", (str(target / pdf), job))
+                if not (root / pdf).is_file():
+                    raise ValueError(f"Respaldo incompleto. Falta {pdf}")
+                db.execute("UPDATE applications SET resume_pdf_path=? WHERE job_id=?", (str(target / pdf), job))
         root.rename(target)
 
 

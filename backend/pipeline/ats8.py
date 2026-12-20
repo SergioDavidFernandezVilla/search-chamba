@@ -1,0 +1,75 @@
+"""Bounded weighted coverage search. Retrieval scores never certify a requirement."""
+
+import re
+
+VERSION = "8.0"
+WEIGHTS = {"mandatory": 4, "preferred": 2, "learnable": 1}
+
+
+def combinations(texts, requirements, targets, literal, limit, budget, *, width=32):
+    """Keep diverse partial selections, with at most 64 shortlisted achievements."""
+    rows = [r for r in requirements if r["kind"] in WEIGHTS and r.get("quote_verified")]
+    weights = [WEIGHTS[r["kind"]] for r in rows]
+    links = {}
+    for i, row in enumerate(rows):
+        for key in row["evidence_ids"]:
+            links.setdefault(key, set()).add(i)
+    terms = tuple(dict.fromkeys(targets))
+    features = {}
+    for key, text in texts.items():
+        hits = frozenset(t for t in terms if literal(text, t))
+        linked = frozenset(links.get(key, ()))
+        tokens = frozenset(re.findall(r"[\w+#]+", text.casefold()))
+        features[key] = linked, hits, tokens
+
+    def weight(ids):
+        return sum(weights[i] for i in ids)
+
+    def priority(key):
+        linked, hits, _ = features[key]
+        return -weight(linked), -len(hits), len(texts[key]), key
+
+    keys = sorted(features, key=priority)[:64]
+    beam = {(): (frozenset(), frozenset(), 0, 0)}
+    for _ in range(min(limit, len(keys))):
+        expanded = {}
+        for chosen, (covered, keywords, cost, overlap) in beam.items():
+            for key in keys:
+                if key in chosen:
+                    continue
+                new_cost = cost + len(texts[key])
+                if new_cost > budget:
+                    continue
+                candidate = tuple(sorted((*chosen, key)))
+                if candidate in expanded:
+                    continue
+                linked, hits, tokens = features[key]
+                penalty = overlap
+                for other in chosen:
+                    previous = features[other][2]
+                    if tokens == previous:
+                        break
+                    penalty += int(2 * len(tokens & previous) > len(tokens | previous))
+                else:
+                    expanded[candidate] = (covered | linked, keywords | hits, new_cost, penalty)
+        if not expanded:
+            break
+
+        def rank(selection):
+            covered, keywords, cost, overlap = expanded[selection]
+            return -weight(covered), -len(keywords), overlap, cost, selection
+
+        beam = {selection: expanded[selection] for selection in sorted(expanded, key=rank)[:width]}
+    return [sorted(selection, key=priority) for selection in beam if selection]
+
+
+def potential(report):
+    total = report["total"]
+    possible = report["possible"]
+    return dict(
+        version=VERSION,
+        profile_ceiling=round(100 * possible / total) if total else None,
+        recoverable_points=round(100 * (possible - report["earned"]) / total) if total else None,
+        omitted=[row["name"] for row in report["requirements"] if row["state"] == "omitted"],
+        unverified=[row["name"] for row in report["requirements"] if row["state"] == "unverified"],
+    )

@@ -22,7 +22,10 @@ async def lifespan(app):
             db.execute("""UPDATE task_runs SET status='interrupted', finished_at=CURRENT_TIMESTAMP
                           WHERE status='running'""")
         journal = db
+        from backend.pdf_store import recover
         from backend.settings import settings
+
+        recover(db, settings.resumes_output_dir)
 
         if getattr(settings, "automation_enabled", False):
             from backend.automation import serve

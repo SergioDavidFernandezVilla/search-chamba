@@ -111,6 +111,11 @@ def inspect(db, job_id, folder, profile, threshold):
     errors, warnings = [], []
     analysis = json.loads(row["llm_rationale_json"] or "{}")
     report = analysis.get("cv_report") or {}
+    if analysis.get("profile_revision"):
+        from backend.dynamic import fingerprint
+
+        if analysis["profile_revision"] != fingerprint(profile):
+            errors.append("Cambió el perfil profesional. Reevalúa la vacante antes de continuar.")
     selected = set(json.loads(row["selected_bullets_json"] or "[]"))
     answers = json.loads(row["drafted_answers_json"] or "[]")
     prompts = json.loads(row["questions_json"] or "{}")

@@ -7,10 +7,11 @@ from io import BytesIO
 from types import SimpleNamespace
 
 from pypdf import PdfReader
+from pypdf.errors import PdfReadError
 
 from backend import ats_diagnostics as ats2
 from backend import history, identities
-from backend.pipeline import ats4
+from backend.pipeline import ats4, ats8
 from backend.pipeline.assistant_cv import coverage
 from backend.pipeline.ats_inventory import fact_index
 from backend.pipeline.ats_keywords import metrics
@@ -22,7 +23,7 @@ from backend.profile import load_profile
 def _rationale_without_overrides(raw):
     try:
         data = json.loads(raw or "{}")
-        if isinstance(data, dict) and ("keyword_overrides" in data or "cv_report" in data):
+        if isinstance(data, dict):
             data = {k: v for k, v in data.items() if k not in ("keyword_overrides", "cv_report")}
             return json.dumps(data, sort_keys=True)
     except ValueError:
@@ -42,7 +43,7 @@ def _resolve_email(db, job_id, profile):
     return profile
 
 
-def revision(job, profile):
+def revision(job, profile, *, legacy=False):
     # Include contact fields and links too, without sending them to the assistant.
     # Exclude keyword_overrides so classifying review terms recalculates metrics without staling saved PDFs.
     value = [
@@ -53,9 +54,25 @@ def revision(job, profile):
         job["description"],
         job["location"],
         job["status"],
-        _rationale_without_overrides(job["llm_rationale_json"]),
+        job["llm_rationale_json"] if legacy else _rationale_without_overrides(job["llm_rationale_json"]),
     ]
     return sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def revisions(job, profile):
+    valid = {revision(job, profile)}
+    data = json.loads(job["llm_rationale_json"] or "{}")
+    data.pop("keyword_overrides", None)
+    data.pop("cv_report", None)
+    states = [job["status"]]
+    if job["status"] == "ready_for_review":
+        states.append("scored")
+    for status in states:
+        candidate = dict(job, status=status)
+        valid.add(revision(candidate, profile))
+        candidate["llm_rationale_json"] = json.dumps(data)
+        valid.add(revision(candidate, profile, legacy=True))
+    return valid
 
 
 def refresh_report(db, job, profile, item, packet):
@@ -69,7 +86,10 @@ def refresh_report(db, job, profile, item, packet):
     if len(keys) != len(data["achievements"]) or not set(keys) <= facts.keys():
         return
     pdf = history.version_pdf(db, job["id"], item["version"])
-    text = "\n".join(page.extract_text() or "" for page in PdfReader(BytesIO(pdf)).pages)
+    try:
+        text = "\n".join(page.extract_text() or "" for page in PdfReader(BytesIO(pdf)).pages)
+    except PdfReadError:
+        return False
     body = compact(text)
     visible = dict(zip(keys, data["achievements"], strict=True))
     if not all(compact(line) and compact(line) in body for line in visible.values()):
@@ -90,6 +110,7 @@ def refresh_report(db, job, profile, item, packet):
     result = coverage(scoped_job, analysis["requirements"], index, profile, cv)
     item["saved_percent"] = item["percent"]
     item.update(result)
+    item["potential"] = ats8.potential(result)
     measured = metrics(scoped_job, analysis["requirements"], text, item["ats"]["checked_fields"], keys, facts, result, overrides=overrides)
     measured.pop("readability")
     item["ats"].update(measured)
@@ -99,9 +120,10 @@ def refresh_report(db, job, profile, item, packet):
     lines = [index[key] for key in keys]
     item["diagnosis"] = ats2.diagnose(item, analysis, draft, lines, item["diagnosis"]["weights"])
     if item.get("screening", {}).get("source") == "public":
-        item["screening"]["flags"] = ats2.screening_flags(job.get("description"))
+        item["screening"]["flags"] = ats2.screening_flags(scoped_job.get("description"))
     else:
         item["screening"] = ats2.screening(db, dict(job), analysis)
+    return True
 
 
 def reports(db, job_id):
@@ -118,7 +140,7 @@ def reports(db, job_id):
         return []
     try:
         profile = _resolve_email(db, job_id, load_profile())
-        current = revision(job, profile)
+        current = revisions(job, profile)
     except (OSError, ValueError):
         current = None
     results = [
@@ -126,7 +148,7 @@ def reports(db, job_id):
             **json.loads(r["report"]),
             version=r["id"],
             created_at=r["created_at"],
-            stale=r["revision"] != current,
+            stale=not current or r["revision"] not in current,
             reviewer=r["reviewer"],
             review=json.loads(r["critique"] or "null"),
             sent_format=r["format"],
@@ -139,8 +161,11 @@ def reports(db, job_id):
         want_hash = _overrides_hash(analysis_overrides)
         for item, row in zip(results, rows, strict=True):
             ats = item.get("ats") or {}
-            if item.get("semantic_version") != ats4.VERSION or ats.get("overrides_hash") != want_hash:
-                refresh_report(db, job, profile, item, row["packet"])
+            old_fit = (item.get("diagnosis") or {}).get("version") == 6
+            if old_fit or item.get("semantic_version") != ats4.VERSION or ats.get("overrides_hash") != want_hash:
+                if not refresh_report(db, job, profile, item, row["packet"]):
+                    item["refresh_pending"] = True
+                    continue
                 if "ats" in item and isinstance(item["ats"], dict):
                     item["ats"]["overrides_hash"] = want_hash
                     item["keyword_overrides"] = analysis_overrides
