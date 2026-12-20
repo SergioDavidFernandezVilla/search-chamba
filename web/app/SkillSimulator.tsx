@@ -83,6 +83,7 @@ export default function SkillSimulator({
         })
         .catch((e) => {
           if (!controller.signal.aborted) {
+            setData(undefined)
             setError(errorMessage(e))
             setLoading(false)
           }
