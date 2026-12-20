@@ -4,7 +4,9 @@ import argparse
 import asyncio
 import os
 import re
-from functools import wraps
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
+from functools import partial, wraps
 from hmac import compare_digest
 
 from mcp.server.mcpserver import MCPServer
@@ -22,13 +24,20 @@ INSTRUCTIONS = (
 )
 
 
-def mcp_handler(tool, *, write=False):
+# Queue heavy previews separately so they cannot occupy every ordinary read worker.
+_PREVIEWS = ThreadPoolExecutor(max_workers=2, thread_name_prefix="cv-preview")
+
+
+def mcp_handler(tool, *, write=False, preview=False):
     # Keep desktop prompts serialized on the main thread.
     @wraps(tool)
     async def handler(*args, **kwargs):
         try:
             if write:
                 return tool(*args, **kwargs)
+            if preview:
+                task = partial(copy_context().run, tool, *args, **kwargs)
+                return await asyncio.get_running_loop().run_in_executor(_PREVIEWS, task)
             return await asyncio.to_thread(tool, *args, **kwargs)
         except LocalDataError as exc:
             raise ToolError(str(exc)) from None
@@ -66,7 +75,6 @@ def build_server(*, writes=False, evaluations=False):
         for tool in (
             mcp_cv.get_cv_context,
             mcp_cv.get_cv_report,
-            mcp_cv.preview_cv,
             *mcp_ats.READS,
             mcp_ats3.preview_ats_batch,
             mcp_ats3.preview_skill_changes,
@@ -74,6 +82,7 @@ def build_server(*, writes=False, evaluations=False):
             mcp_ats3.get_blind_competencies,
         ):
             server.tool(annotations=annotations, structured_output=True)(mcp_handler(tool))
+        server.tool(annotations=annotations, structured_output=True)(mcp_handler(mcp_cv.preview_cv, preview=True))
         for tool in mcp_evaluations.READS:
             server.tool(annotations=annotations, structured_output=True)(mcp_handler(tool))
         server.tool(annotations=annotations, structured_output=True)(mcp_handler(mcp_evaluations.get_geographic_exclusions))
