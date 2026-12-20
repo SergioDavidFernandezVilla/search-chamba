@@ -488,10 +488,33 @@ def generate_cv(
         version = db.execute(
             """SELECT id FROM cv_versions WHERE job_id=? AND content_hash=? AND pdf_sha256=?""", (job_id, job["content_hash"], checksum)
         ).fetchone()[0]
-        if db.execute("SELECT 1 FROM tailored_cv_reports WHERE version_id=?", (version,)).fetchone():
+        saved = db.execute("SELECT revision,report FROM tailored_cv_reports WHERE version_id=?", (version,)).fetchone()
+        if saved:
+            previous = json.loads(saved["report"])
+            same = saved["revision"] == revision_token and previous == json.loads(json.dumps(report))
+            if not same:
+                db.execute("""CREATE TABLE IF NOT EXISTS cv_report_history(
+                    version_id INTEGER REFERENCES cv_versions(id) ON DELETE CASCADE,
+                    revision TEXT, report TEXT, packet TEXT, reviewer TEXT, critique TEXT, reviewed_at TEXT,
+                    archived_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
+                db.execute(
+                    """INSERT INTO cv_report_history(version_id,revision,report,packet,reviewer,critique,reviewed_at)
+                    SELECT r.version_id,r.revision,r.report,d.packet,d.reviewer,d.critique,d.reviewed_at
+                    FROM tailored_cv_reports r JOIN ats_documents d ON d.version_id=r.version_id WHERE r.version_id=?""",
+                    (version,),
+                )
+                db.execute(
+                    "UPDATE tailored_cv_reports SET revision=?,report=? WHERE version_id=?",
+                    (revision_token, json.dumps(report), version),
+                )
+                db.execute(
+                    """UPDATE ats_documents SET docx=?,digest=?,packet=?,reviewer=NULL,critique=NULL,reviewed_at=NULL
+                    WHERE version_id=?""",
+                    (docx, sha256(docx).hexdigest(), json.dumps(packet), version),
+                )
             return dict(
-                changed=False,
-                result="duplicate",
+                changed=not same,
+                result="duplicate" if same else "refreshed",
                 job_id=job_id,
                 version=version,
                 report=public_report(report),

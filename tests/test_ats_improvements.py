@@ -311,6 +311,12 @@ class ATSApiAndPromotionTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(dup["changed"])
             self.assertEqual(dup["result"], "duplicate")
             version = first["version"]
+            with closing(fake_connect()) as conn, conn:
+                conn.execute("UPDATE tailored_cv_reports SET revision='old'")
+            refreshed = mcp_cv.generate_cv(1, ctx["revision"], "gemini", "test", draft)
+            self.assertEqual(refreshed["result"], "refreshed")
+            with closing(fake_connect()) as conn:
+                self.assertEqual(conn.execute("SELECT revision FROM cv_report_history").fetchone()[0], "old")
 
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=app),
