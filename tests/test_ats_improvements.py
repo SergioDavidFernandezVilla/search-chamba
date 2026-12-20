@@ -325,6 +325,10 @@ class ATSApiAndPromotionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn(legacy, revisions(job, profile))
                 self.assertNotIn(legacy, revisions(dict(job, title="Changed"), profile))
 
+                active = dict(job, status="ready_for_review")
+                self.assertIn(ctx["revision"], revisions(active, profile))
+                self.assertNotIn(ctx["revision"], revisions(dict(active, title="Changed"), profile))
+
                 # Keyword override works on scored job.
                 ov = await client.put("/jobs/1/keyword-overrides", json={"term": "ci/cd", "kind": "ignored"})
                 self.assertEqual(ov.status_code, 200)
@@ -348,6 +352,9 @@ class ATSApiAndPromotionTests(unittest.IsolatedAsyncioTestCase):
                 # Final review passes on the promoted MCP CV.
                 with closing(fake_connect()) as check_db:
                     fr = final_review.inspect(check_db, 1, resumes_dir, profile, 75)
+                    changed = profile.model_copy(update={"education": "Changed"})
+                    stale = final_review.inspect(check_db, 1, resumes_dir, changed, 75)
+                    self.assertTrue(any("perfil profesional" in err for err in stale["errors"]))
                 self.assertEqual(fr["errors"], [])
 
                 # Friendly filename on download.

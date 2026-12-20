@@ -63,6 +63,8 @@ def revisions(job, profile):
     data = json.loads(job["llm_rationale_json"] or "{}")
     if "keyword_overrides" not in data and "cv_report" not in data:
         valid.add(revision(job, profile, legacy=True))
+    if job["status"] == "ready_for_review":
+        valid.add(revision(dict(job, status="scored"), profile))
     return valid
 
 
@@ -110,6 +112,7 @@ def refresh_report(db, job, profile, item, packet):
         item["screening"]["flags"] = ats2.screening_flags(scoped_job.get("description"))
     else:
         item["screening"] = ats2.screening(db, dict(job), analysis)
+    return True
 
 
 def reports(db, job_id):
@@ -149,7 +152,9 @@ def reports(db, job_id):
             ats = item.get("ats") or {}
             old_fit = (item.get("diagnosis") or {}).get("version") == 6
             if old_fit or item.get("semantic_version") != ats4.VERSION or ats.get("overrides_hash") != want_hash:
-                refresh_report(db, job, profile, item, row["packet"])
+                if not refresh_report(db, job, profile, item, row["packet"]):
+                    item["refresh_pending"] = True
+                    continue
                 if "ats" in item and isinstance(item["ats"], dict):
                     item["ats"]["overrides_hash"] = want_hash
                     item["keyword_overrides"] = analysis_overrides
