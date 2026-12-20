@@ -13,7 +13,7 @@ from pydantic import Field
 
 from backend import evaluation, favorites, intelligence, learning
 from backend.job_queries import VISIBLE
-from backend.pipeline.assessment import priority
+from backend.pipeline.assessment import current_revision, priority
 from backend.pipeline.ghost_filter import clean
 from backend.pipeline.privacy import redact
 from backend.settings import settings
@@ -61,11 +61,11 @@ def text(value, size=120):
     return value[:size]
 
 
-def describe(row, detail=False):
+def describe(row, detail=False, revision=None):
     raw = json.loads(row["llm_rationale_json"] or "{}")
     job = dict(row)
     score = job["match_score"]
-    rank = priority(job, raw, settings.min_match_score) if score is not None else {}
+    rank = priority(job, raw, settings.min_match_score, revision=revision) if score is not None else {}
     result = {k: text(job[k]) for k in ("title", "company", "ats", "location", "status", "availability")}
     result.update(
         id=job["id"],
@@ -134,14 +134,15 @@ def search_jobs(
             sql += " AND j.id IN (SELECT job_id FROM mcp_saved_jobs)"
         sql += " ORDER BY j.match_score DESC,j.first_seen_at DESC,j.id LIMIT ? OFFSET ?"
         rows = db.execute(sql, (*args, limit + 1, offset)).fetchall()
-        return dict(items=[describe(r) for r in rows[:limit]], next_offset=offset + limit if len(rows) > limit else None)
+        revision = current_revision()
+        return dict(items=[describe(r, revision=revision) for r in rows[:limit]], next_offset=offset + limit if len(rows) > limit else None)
 
 
 @safe
 def get_job_details(job_id: JobId) -> dict[str, Any]:
     """Consulta los datos de una vacante y sus requisitos evaluados sin acceder al CV ni a notas privadas."""
     with reader() as db:
-        result = describe(lookup(db, job_id), True)
+        result = describe(lookup(db, job_id), True, current_revision())
         if result["status"] == "submitted":
             row = db.execute("SELECT id,stage FROM application_events WHERE job_id=? ORDER BY id DESC LIMIT 1", (job_id,)).fetchone()
             result.update(application_revision=row[0] if row else 0, application_stage=row[1] if row else "submitted")
@@ -158,8 +159,9 @@ def get_daily_priorities(limit: Limit = 5) -> dict[str, Any]:
     )
     with reader() as db:
         items = []
+        revision = current_revision()
         for row in db.execute(sql, (settings.visible_score,)):
-            job = describe(row)
+            job = describe(row, revision=revision)
             if job["decision"] == "blocked":
                 continue
             job["review_required"] = job["availability"] != "active" or job["decision"] != "clear"
@@ -173,7 +175,7 @@ def explain_match(job_id: JobId) -> dict[str, Any]:
     """Explica puntuación, cobertura, restricciones y contribución de los componentes del ranking."""
     with reader() as db:
         row = lookup(db, job_id)
-        item = describe(row, True)
+        item = describe(row, True, current_revision())
         raw = json.loads(row["llm_rationale_json"] or "{}")
         item["components"] = {
             k: raw[k]
@@ -190,7 +192,8 @@ def compare_jobs(job_ids: Annotated[list[JobId], Field(min_length=2, max_length=
     if len(set(job_ids)) != len(job_ids):
         raise LookupError("Selecciona vacantes distintas.")
     with reader() as db:
-        return dict(items=[describe(lookup(db, key), True) for key in job_ids])
+        revision = current_revision()
+        return dict(items=[describe(lookup(db, key), True, revision) for key in job_ids])
 
 
 @safe

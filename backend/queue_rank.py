@@ -15,16 +15,16 @@ _lock = Lock()
 _LIMIT = 65536
 
 
-def queue_rank(score, remote, published, seen, raw, status, now, threshold):
+def queue_rank(score, remote, published, seen, raw, status, now, threshold, revision=None):
     raw = raw or "{}"
-    key = (VERSION, sha256(raw.encode()).digest(), status, score, remote, threshold, getattr(settings, "priority_score", 75))
+    key = (revision, VERSION, sha256(raw.encode()).digest(), status, score, remote, threshold, getattr(settings, "priority_score", 75))
     with _lock:
         cached = _cache.get(key)
         if cached is not None:
             _cache.move_to_end(key)
     if cached is None:
         job = dict(status=status, match_score=score, remote_eligible=remote)
-        result = priority(job, json.loads(raw), threshold, now)
+        result = priority(job, json.loads(raw), threshold, now, revision)
         base = None if result["priority"] is None else base_score(score, result["coverage"])
         cached = (base, result["decision"])
         with _lock:

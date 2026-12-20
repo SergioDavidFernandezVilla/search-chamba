@@ -9,7 +9,7 @@ from backend import favorites, history
 from backend.api_dependencies import connect
 from backend.autofill.runner import trusted
 from backend.pipeline import final_review, review, strategy
-from backend.pipeline.assessment import priority
+from backend.pipeline.assessment import current_revision, priority
 from backend.pipeline.cv_quality import digest
 from backend.profile import load_profile
 from backend.queue_rank import queue_rank
@@ -19,7 +19,7 @@ base = """ FROM jobs j JOIN companies c ON c.id=j.company_id
            LEFT JOIN applications a ON a.job_id=j.id LEFT JOIN vacancy_checks v ON v.job_id=j.id """
 
 
-def item(row, projects):
+def item(row, projects, revision=None):
     data = dict(row)
     raw = data.pop("llm_rationale_json")
     data["analysis"] = json.loads(raw or "{}")
@@ -27,7 +27,7 @@ def item(row, projects):
         from backend.pipeline.scoring import band
 
         data["analysis"]["band"] = band(data["match_score"])
-        data["analysis"].update(priority(data, data["analysis"], cfg.min_match_score))
+        data["analysis"].update(priority(data, data["analysis"], cfg.min_match_score, revision=revision))
         result = strategy.evaluate(data, data["analysis"], projects, raw)
         if result:
             data["analysis"]["strategy"] = result
@@ -48,7 +48,7 @@ def detail(id):
         projects = strategy.catalog(db) if row and row["strategy_ids"] else {}
     if not row:
         raise HTTPException(404, "Vacante no encontrada")
-    data = item(row, projects)
+    data = item(row, projects, current_revision())
     data["revision"] = review.revision(row["content_hash"], row["llm_rationale_json"])
     if data["status"] == "submitted":
         with closing(connect()) as archived:
@@ -111,10 +111,12 @@ LIST = (
 def list_jobs(page=None, size=30, status="all", ats="", region="", tier="", decision="", q="", minimum=0, focus=None, saved_only=False):
     with closing(connect()) as db:
         db.execute("BEGIN")
+        revision = current_revision()
         if page is None:
             projects = strategy.catalog(db)
             return [
-                item(r, projects) for r in db.execute(LIST + " WHERE " + VISIBLE + " ORDER BY j.match_score DESC,j.first_seen_at DESC,j.id")
+                item(r, projects, revision)
+                for r in db.execute(LIST + " WHERE " + VISIBLE + " ORDER BY j.match_score DESC,j.first_seen_at DESC,j.id")
             ]
 
         # Compute eligibility with the same rules as detail(), before slicing the queue.
@@ -129,7 +131,7 @@ def list_jobs(page=None, size=30, status="all", ats="", region="", tier="", deci
         def rank(score, remote, published, seen, raw, status):
             if score is None:
                 return "{}" if decision else None
-            value, choice = queue_rank(score, remote, published, seen, raw, status, now, cfg.min_match_score)
+            value, choice = queue_rank(score, remote, published, seen, raw, status, now, cfg.min_match_score, revision)
             if decision:
                 return json.dumps({"priority": value, "decision": choice})
             return value
@@ -208,7 +210,7 @@ def list_jobs(page=None, size=30, status="all", ats="", region="", tier="", deci
         if selected:
             projects = strategy.catalog(db)
             marks = ",".join("?" for _ in selected)
-            rows = {r["id"]: item(r, projects) for r in db.execute(LIST + f" WHERE j.id IN ({marks})", selected)}
+            rows = {r["id"]: item(r, projects, revision) for r in db.execute(LIST + f" WHERE j.id IN ({marks})", selected)}
             saved = (
                 {r[0] for r in db.execute(f"SELECT job_id FROM mcp_saved_jobs WHERE job_id IN ({marks})", selected)} if has_saved else set()
             )
@@ -274,8 +276,9 @@ def screen_jobs(view):
             (getattr(cfg, "visible_score", 55),),
         )
         result = []
+        revision = current_revision()
         for row in rows:
-            data = item(row, projects)
+            data = item(row, projects, revision)
             analysis = data["analysis"]
             if analysis.get("decision") == "blocked":
                 continue
