@@ -17,6 +17,8 @@ def combinations(texts, requirements, targets, literal, limit, budget, *, width=
     terms = tuple(dict.fromkeys(targets))
     features = {}
     for key, text in texts.items():
+        if not text.strip() or len(text) > budget:
+            continue
         hits = frozenset(t for t in terms if literal(text, t))
         linked = frozenset(links.get(key, ()))
         tokens = frozenset(re.findall(r"[\w+#]+", text.casefold()))
@@ -30,6 +32,7 @@ def combinations(texts, requirements, targets, literal, limit, budget, *, width=
         return -weight(linked), -len(hits), len(texts[key]), key
 
     keys = sorted(features, key=priority)[:64]
+    finalists = {}
     beam = {(): (frozenset(), frozenset(), 0, 0)}
     for _ in range(min(limit, len(keys))):
         expanded = {}
@@ -60,7 +63,11 @@ def combinations(texts, requirements, targets, literal, limit, budget, *, width=
             return -weight(covered), -len(keywords), overlap, cost, selection
 
         beam = {selection: expanded[selection] for selection in sorted(expanded, key=rank)[:width]}
-    return [sorted(selection, key=priority) for selection in beam if selection]
+        # A stronger plan can run out of space before weaker plans do.
+        for selection in beam:
+            covered, keywords, cost, overlap = beam[selection]
+            finalists[selection] = (-weight(covered), -len(keywords), -len(selection), overlap, cost, selection)
+    return [sorted(selection, key=priority) for selection in sorted(finalists, key=finalists.__getitem__)[:width]]
 
 
 def potential(report):
