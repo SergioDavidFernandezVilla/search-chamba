@@ -137,7 +137,7 @@ def promote_version(id: int, version: int):
         if job["status"] not in ("scored", "ready_for_review") or job["submitted_at"] or job["availability"] in ("closed", "expired"):
             raise HTTPException(409, "Solo puedes promover un CV en vacantes evaluadas, abiertas y sin enviar.")
         ver = db.execute(
-            """SELECT v.content_hash,v.pdf_sha256,v.pdf_bytes,r.report FROM cv_versions v
+            """SELECT v.content_hash,v.pdf_sha256,v.pdf_bytes,r.report,r.revision FROM cv_versions v
                JOIN tailored_cv_reports r ON r.version_id=v.id WHERE v.job_id=? AND v.id=?""",
             (id, version),
         ).fetchone()
@@ -152,6 +152,13 @@ def promote_version(id: int, version: int):
         if ats.get("document_pass") is False:
             raise HTTPException(409, "La versión no superó la validación documental.")
         profile = load_profile()
+        from backend.mcp_cv import _resolve_email
+        from backend.mcp_cv import revision as cv_revision
+
+        full_before = db.execute("SELECT * FROM jobs WHERE id=?", (id,)).fetchone()
+        old_rev = cv_revision(dict(full_before), _resolve_email(db, id, profile.model_copy(deep=True)))
+        if ver["revision"] != old_rev:
+            raise HTTPException(409, "Cambió el perfil o la evaluación. Regenera el CV antes de promoverlo.")
         bullet_ids = list(report.get("bullet_ids") or [])
         fps = narrative.fingerprints(profile)
         if not bullet_ids or not set(bullet_ids) <= fps.keys():
@@ -187,21 +194,12 @@ def promote_version(id: int, version: int):
         )
         cfg.resumes_output_dir.mkdir(parents=True, exist_ok=True)
         target = cfg.resumes_output_dir / f"{id}.pdf"
-        with NamedTemporaryFile(dir=cfg.resumes_output_dir, delete=False, suffix=".tmp") as tmp:
-            tmp.write(ver["pdf_bytes"])
-            staged = Path(tmp.name)
-        staged.replace(target)
         db.execute(
             """INSERT INTO applications(job_id,selected_bullets_json,resume_pdf_path) VALUES(?,?,?)
                ON CONFLICT(job_id) DO UPDATE SET selected_bullets_json=excluded.selected_bullets_json,
                resume_pdf_path=excluded.resume_pdf_path""",
             (id, json.dumps(bullet_ids), str(target)),
         )
-        from backend.mcp_cv import _resolve_email
-        from backend.mcp_cv import revision as cv_revision
-
-        full_before = db.execute("SELECT * FROM jobs WHERE id=?", (id,)).fetchone()
-        old_rev = cv_revision(dict(full_before), _resolve_email(db, id, profile.model_copy(deep=True)))
         db.execute(
             "UPDATE jobs SET status='ready_for_review',llm_rationale_json=? WHERE id=?",
             (json.dumps(analysis), id),
@@ -212,6 +210,23 @@ def promote_version(id: int, version: int):
             "UPDATE tailored_cv_reports SET revision=? WHERE version_id=? AND revision=?",
             (new_rev, version, old_rev),
         )
+        previous = target.read_bytes() if target.exists() else None
+        with NamedTemporaryFile(dir=cfg.resumes_output_dir, delete=False, suffix=".tmp") as tmp:
+            staged = Path(tmp.name)
+        try:
+            staged.write_bytes(ver["pdf_bytes"])
+            staged.replace(target)
+            try:
+                db.commit()
+            except Exception:
+                if previous is None:
+                    target.unlink(missing_ok=True)
+                else:
+                    staged.write_bytes(previous)
+                    staged.replace(target)
+                raise
+        finally:
+            staged.unlink(missing_ok=True)
     return detail(id)
 
 

@@ -321,7 +321,7 @@ export function TailoredCV({ job, onPromoted }: { job: Detail; onPromoted?: (job
         {r && eligible && (
           <button
             type="button"
-            disabled={busy || r.ats?.document_pass === false}
+            disabled={busy || r.stale || r.ats?.document_pass === false}
             onClick={promote}
             title="Activa esta versión para Revisión final, respuestas y autorrelleno"
           >

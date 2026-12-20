@@ -22,7 +22,7 @@ from backend.profile import load_profile
 def _rationale_without_overrides(raw):
     try:
         data = json.loads(raw or "{}")
-        if isinstance(data, dict) and ("keyword_overrides" in data or "cv_report" in data):
+        if isinstance(data, dict):
             data = {k: v for k, v in data.items() if k not in ("keyword_overrides", "cv_report")}
             return json.dumps(data, sort_keys=True)
     except ValueError:
@@ -99,7 +99,7 @@ def refresh_report(db, job, profile, item, packet):
     lines = [index[key] for key in keys]
     item["diagnosis"] = ats2.diagnose(item, analysis, draft, lines, item["diagnosis"]["weights"])
     if item.get("screening", {}).get("source") == "public":
-        item["screening"]["flags"] = ats2.screening_flags(job.get("description"))
+        item["screening"]["flags"] = ats2.screening_flags(scoped_job.get("description"))
     else:
         item["screening"] = ats2.screening(db, dict(job), analysis)
 

@@ -322,6 +322,14 @@ class ATSApiAndPromotionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(ov.status_code, 200)
                 self.assertEqual(ov.json()["keyword_overrides"], {"ci/cd": "ignored"})
 
+                with closing(fake_connect()) as conn, conn:
+                    conn.execute("UPDATE tailored_cv_reports SET revision='obsolete'")
+                rejected = await client.post(f"/jobs/1/versions/{version}/promote")
+                self.assertEqual(rejected.status_code, 409)
+                self.assertFalse((resumes_dir / "1.pdf").exists())
+                with closing(fake_connect()) as conn, conn:
+                    conn.execute("UPDATE tailored_cv_reports SET revision=?", (ctx["revision"],))
+
                 # Promote activates the PDF for FinalReview and moves to ready_for_review.
                 pr = await client.post(f"/jobs/1/versions/{version}/promote")
                 self.assertEqual(pr.status_code, 200, pr.text)
