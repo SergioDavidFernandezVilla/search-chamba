@@ -40,3 +40,10 @@ class EvidenceTests(unittest.TestCase):
         ats_diagnostics.compare_bands(bands)
         self.assertEqual(bands[0]["difference_pp"], 100)
         self.assertIsNone(bands[2]["difference_pp"])
+
+    def test_reject_partial_filter_and_duplicate_jobs(self):
+        self.assertEqual(mcp_ats3.requested_skills([" Python "]), {"python"})
+        with self.assertRaises(LookupError):
+            mcp_ats3.requested_skills(["Python and unknownstack"])
+        with self.assertRaises(LookupError):
+            mcp_ats3.preview_skill_changes([1, 1], ["Python"])
