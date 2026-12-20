@@ -158,7 +158,7 @@ def current_revision():
 
     try:
         profile = load_profile() if callable(load_profile) else None
-        return fingerprint(profile) if hasattr(profile, "do_not_claim") else None
+        return fingerprint(profile) if hasattr(profile, "model_dump") else None
     except (OSError, ValueError):
         return None
 
