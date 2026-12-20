@@ -383,7 +383,9 @@ def outcomes(db):
             calibration[fit_bands[key]].append(outcome[0])
         stages = {stage for stage, _ in events}
         rej_hours = [h for stage, h in events if stage == "rejected" and h is not None and h >= 0]
-        fast_rej = bool(rej_hours and min(rej_hours) <= 72 and not (stages & {"screen", "technical", "final", "interview", "offer", "hired"}))
+        fast_rej = bool(
+            rej_hours and min(rej_hours) <= 72 and not (stages & {"screen", "technical", "final", "interview", "offer", "hired"})
+        )
         groups[group].append((*outcome, fast_rej))
         for dimension, label in segments[key].items():
             if isinstance(label, str) and label:
