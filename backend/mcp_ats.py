@@ -162,16 +162,9 @@ def record_sent_cv(job_id: JobId, version: JobId, format: Literal["pdf", "docx"]
     if not mcp_writes.approve(f"#{job_id} · versión {version} · {format}\n¿Confirmas que ya enviaste exactamente este documento?"):
         return dict(changed=False)
     with writer() as db:
-        saved = db.execute(
-            """INSERT OR IGNORE INTO ats_outcomes(job_id,version_id,format)
-            SELECT v.job_id,v.id,? FROM cv_versions v JOIN ats_documents d ON v.id=d.version_id
-            JOIN applications a ON a.job_id=v.job_id JOIN jobs j ON j.id=v.job_id
-            LEFT JOIN submission_snapshots h ON h.job_id=v.job_id
-            WHERE v.id=? AND v.job_id=? AND j.status='submitted' AND julianday(v.created_at)<=julianday(a.submitted_at)
-            AND (?='docx' OR h.pdf_sha256 IS NULL OR h.pdf_sha256=v.pdf_sha256)""",
-            (format, version, job_id, format),
-        )
-        if not saved.rowcount:
+        from backend.sent_cv import record
+
+        if not record(db, job_id, version, format):
             raise LookupError("Versión no válida, incompatible con la copia enviada o ya registrada.")
     return dict(changed=True)
 

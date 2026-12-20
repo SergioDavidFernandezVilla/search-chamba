@@ -428,11 +428,18 @@ def preview_cv(
 
 
 @safe
-def get_cv_report(job_id: JobId) -> dict[str, Any]:
-    """Consulta la cobertura ATS local y los faltantes del último borrador sin devolver PDF ni contacto."""
+def get_cv_report(job_id: JobId, version: JobId | None = None) -> dict[str, Any]:
+    """Consulta una versión explícita o el CV activo. Sin activo, usa el último borrador."""
     with reader() as db:
         result = reports(db, job_id)
-    return dict(job_id=job_id, report=public_report(result[0]) if result else None)
+        row = db.execute("SELECT status,llm_rationale_json FROM jobs WHERE id=?", (job_id,)).fetchone()
+    active = (json.loads(row[1] or "{}").get("cv_report") or {}).get("version") if row[0] == "ready_for_review" else None
+    latest = result[0]["version"] if result else None
+    target = version or active or latest
+    selected = next((r for r in result if r["version"] == target), None)
+    if target and not selected:
+        raise LookupError("La versión no tiene informe para esta vacante.")
+    return dict(job_id=job_id, active_version=active, latest_version=latest, report=public_report(selected) if selected else None)
 
 
 @safe

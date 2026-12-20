@@ -227,18 +227,10 @@ def promote_version(id: int, version: int):
 def mark_version_sent(id: int, version: int, body: SentCV):
     with closing(connect()) as db, db:
         db.execute("BEGIN IMMEDIATE")
-        valid = db.execute(
-            """SELECT v.id FROM cv_versions v JOIN ats_documents d ON v.id=d.version_id
-               JOIN applications a ON a.job_id=v.job_id JOIN jobs j ON j.id=v.job_id
-               WHERE v.id=? AND v.job_id=? AND j.status='submitted'""",
-            (version, id),
-        ).fetchone()
-        if not valid:
-            raise HTTPException(409, "Marca primero la vacante como enviada y verifica que la versión exista.")
-        db.execute(
-            "INSERT OR REPLACE INTO ats_outcomes(job_id,version_id,format) VALUES(?,?,?)",
-            (id, version, body.format),
-        )
+        from backend.sent_cv import record
+
+        if not record(db, id, version, body.format):
+            raise HTTPException(409, "Versión incompatible con el envío o ya registrada.")
     return {"changed": True, "version": version, "format": body.format}
 
 
