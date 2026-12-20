@@ -139,7 +139,7 @@ def preview_skill_changes(job_ids: Batch, skills: Annotated[list[str], Field(min
         return dict(**result, revision=None, items=[])
     _, digest, frames = prepare_batch(keys)
     items = []
-    for job, new, summary in frames:
+    for _, new, summary in frames:
         hits = affected_skills(new["requirements"], wanted)
         if not hits:
             raise LookupError("Las citas cambiaron. Repite la consulta.")

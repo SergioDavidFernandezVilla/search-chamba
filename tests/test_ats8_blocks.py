@@ -20,6 +20,7 @@ class EvidenceTests(unittest.TestCase):
 
     def test_translation_requires_validation(self):
         bullet = SimpleNamespace(id="demo", es=None, text="Built a REST API with Python and PostgreSQL.")
+        self.assertEqual(mcp_cv.spanish_project_line(bullet, []), "Desarrollé una API REST con Python y PostgreSQL.")
         with patch.object(mcp_cv, "validate_wording") as check:
             self.assertEqual(mcp_cv.spanish_project_line(bullet, []), "Desarrollé una API REST con Python y PostgreSQL.")
             check.assert_called_once()
