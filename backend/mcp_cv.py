@@ -230,6 +230,22 @@ def build(job, profile, analysis, draft, weights=None, *, browser=None, full_che
     return pdf, report, lines, docx
 
 
+def remaining_evidence(requirements, visible, profile):
+    """Keep compound criteria active until the selected wording proves the whole clause."""
+    from backend.pipeline.assessment import Requirement, audit
+
+    rows = []
+    for r in requirements:
+        if r.get("quote_verified") and r["kind"] != "contract":
+            rows.append(Requirement.model_validate({k: r[k] for k in Requirement.model_fields if k in r}))
+    checked = audit(rows, [row.quote for row in rows], visible, profile)
+    pending = []
+    for row, result in zip(rows, checked, strict=True):
+        if row.status in ("met", "equivalent") and result["status"] not in ("met", "equivalent"):
+            pending.append(row.model_dump())
+    return pending
+
+
 @safe
 def preview_cv(
     job_id: JobId,
@@ -304,6 +320,7 @@ def preview_cv(
                         continue
                     if any(bullet.id in r["evidence_ids"] for r in reqs) or any(ats4.literal(wording or bullet.text, t) for t in targets):
                         sources[bullet.id] = (None, Line(id=bullet.id, wording=wording))
+            visible = {}
             while sources and len(ordered) < len(pool[best].bullets):
                 chosen = max(
                     sources,
@@ -319,7 +336,8 @@ def preview_cv(
                 parent, line = sources.pop(chosen)
                 origins.append(dict(parent=parent, id=chosen))
                 ordered.append(line)
-                remaining = [r for r in remaining if chosen not in r["evidence_ids"]]
+                visible[chosen] = line.wording or facts_map[chosen]
+                remaining = remaining_evidence(analysis["requirements"], visible, profile)
             if ordered != pool[best].bullets:
                 hybrid = pool[best].model_copy(update={"bullets": ordered})
                 idx = len(variants)
