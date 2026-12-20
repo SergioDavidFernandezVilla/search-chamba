@@ -451,14 +451,9 @@ export function ATSDiagnostics({ id, report, checks }: { id: number; report: ATS
                 {row.rate == null
                   ? ' · Muestra insuficiente'
                   : ' · Entrevistas u ofertas ' + row.rate + '% · Rechazos ' + row.rejection_rate + '%'}
-                {row.needed != null && row.needed > 0 && ' · Faltan ' + row.needed + ' envíos maduros'}
-                {row.difference_pp != null && (
-                  <>
-                    {' '}
-                    · Diferencia frente a las demás bandas de la misma versión ({row.comparison_n} envíos){' '}
-                    {row.difference_pp} puntos porcentuales
-                  </>
-                )}
+                {!!row.needed && ` · Faltan ${row.needed} envíos maduros`}
+                {row.difference_pp != null &&
+                  ` · Frente al resto de la versión (n=${row.comparison_n}) · ${row.difference_pp} pp`}
                 {row.interval && ' · IC 95 % de entrevistas u ofertas ' + row.interval.join('–') + '%'}
               </p>
             ))}
