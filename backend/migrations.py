@@ -175,7 +175,8 @@ def migrate(db):
         db.execute("BEGIN IMMEDIATE")
         current = db.execute("PRAGMA user_version").fetchone()[0]
         for version, step in enumerate(
-            (bootstrap, compatibility, calibration, automation, identities, inbox, answer_history, cv_versions, cv_reports, ats2, report_history), 1
+            (bootstrap, compatibility, calibration, automation, identities, inbox, answer_history, cv_versions, cv_reports, ats2, report_history),
+            1,
         ):
             if current < version:
                 step(db)

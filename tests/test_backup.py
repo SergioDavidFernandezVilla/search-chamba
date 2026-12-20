@@ -32,9 +32,9 @@ class Backups(unittest.TestCase):
             create(archive, cfg, cfg.companies_config_path)
         (root / "1.pdf").unlink()
         incomplete = root / "missing.zip"
-        create(incomplete, cfg, cfg.companies_config_path)
         with self.assertRaisesRegex(ValueError, "Falta"):
-            restore(incomplete, target)
+            create(incomplete, cfg, cfg.companies_config_path)
+        self.assertFalse(incomplete.exists())
         self.assertFalse(target.exists())
         restore(archive, target)
         self.assertEqual((target / "resumes/1.pdf").read_bytes(), b"test")
@@ -73,3 +73,17 @@ class Backups(unittest.TestCase):
             with self.assertRaises(sqlite3.OperationalError):
                 publish(db, staged, target)
             self.assertEqual(target.read_bytes() if target.exists() else None, old)
+
+    def test_interrupted_publish(self):
+        from backend.pdf_store import prepare, recover
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        target, staged = root / "1.pdf", root / "stage"
+        target.write_bytes(b"before")
+        staged.write_bytes(b"after")
+        prepare(staged, target)
+        staged.replace(target)
+        with closing(database(root / "test.db")) as db:
+            recover(db, root)
+            recover(db, root)
+        self.assertEqual(target.read_bytes(), b"before")
