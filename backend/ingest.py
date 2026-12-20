@@ -48,15 +48,8 @@ def ingest(db, rows):
         if j.published_at and j.published_at < now - timedelta(hours=settings.poll_freshness_hours):
             counts["outside"] += 1
             continue
-        key = token, ghost.norm(j.title)
-        if (
-            canonical in urls
-            or key in seen
-            or db.execute(
-                "select 1 from jobs j join companies c on c.id=j.company_id where (lower(c.name)=lower(?) and lower(j.title)=lower(?))",
-                (name, j.title),
-            ).fetchone()
-        ):
+        key = source, token, j.external_id
+        if canonical in urls or key in seen:
             counts["existing_or_duplicate"] += 1
             continue
         urls.add(canonical)
@@ -88,7 +81,7 @@ async def sync(db, poller, log=print):
     now = datetime.now(UTC)
     with db:
         stale = db.execute(
-            """SELECT j.url FROM jobs j JOIN companies c ON c.id=j.company_id
+            """SELECT j.id FROM jobs j JOIN companies c ON c.id=j.company_id
             LEFT JOIN vacancy_checks v ON v.job_id=j.id
             WHERE c.ats IN ('getonbrd','himalayas','wwr','hn','remotive') AND c.active
             AND j.status NOT IN ('submitted','skipped') AND

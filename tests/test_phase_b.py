@@ -193,5 +193,7 @@ class Sources(unittest.IsolatedAsyncioTestCase):
             try:
                 self.assertEqual(ingest(db, rows)["inserted"], 1)
                 self.assertEqual(ingest(db, rows[1:])["inserted"], 0)
+                other = job.model_copy(update=dict(external_id="3", location="Chile", url="https://example.org/3"))
+                self.assertEqual(ingest(db, [("himalayas", "Dropbox", other)])["inserted"], 1)
             finally:
                 db.close()
