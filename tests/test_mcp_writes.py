@@ -66,7 +66,10 @@ class Writes(unittest.IsolatedAsyncioTestCase):
         server = build_server(evaluations=True)
 
         async def call(name, **args):
-            return (await server.call_tool(name, args))[1]
+            result = await server.call_tool(name, args)
+            self.assertFalse(result.is_error)
+            self.assertIsNotNone(result.structured_content)
+            return result.structured_content
 
         shared = (await call("get_professional_profile"))["profile"]
         self.assertIn("education", shared)
@@ -203,7 +206,7 @@ class Writes(unittest.IsolatedAsyncioTestCase):
 
     async def test_opt_in_and_schema(self):
         server = build_server(writes=True)
-        names = {t.name for t in await server.list_tools() if not t.annotations.readOnlyHint}
+        names = {t.name for t in await server.list_tools() if not t.annotations.read_only_hint}
         self.assertEqual(
             names,
             {

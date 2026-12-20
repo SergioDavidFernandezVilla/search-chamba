@@ -15,6 +15,7 @@ import httpx
 import uvicorn
 
 try:
+    import httpx2
     from mcp import ClientSession
     from mcp.client.streamable_http import streamable_http_client
 except ModuleNotFoundError as exc:
@@ -82,16 +83,16 @@ class Protocol(unittest.IsolatedAsyncioTestCase):
         tools = (await client.list_tools()).tools
         self.assertEqual({t.name for t in tools}, set(CALLS))
         for tool in tools:
-            self.assertTrue(tool.annotations.readOnlyHint)
-            self.assertFalse(tool.annotations.destructiveHint)
-            self.assertFalse(tool.annotations.openWorldHint)
+            self.assertTrue(tool.annotations.read_only_hint)
+            self.assertFalse(tool.annotations.destructive_hint)
+            self.assertFalse(tool.annotations.open_world_hint)
         results = {}
         for name, params in CALLS.items():
             result = await client.call_tool(name, params)
-            self.assertFalse(result.isError, (name, result.content))
+            self.assertFalse(result.is_error, (name, result.content))
             for value in ("SECRET_INTERNAL", "a@example.org", "/private", str(self.file)):
                 self.assertNotIn(value, result.model_dump_json())
-            results[name] = result.structuredContent
+            results[name] = result.structured_content
         self.assertEqual(results["search_jobs"]["next_offset"], 1)
         self.assertEqual(results["get_job_details"]["score"], 90)
         self.assertEqual(results["get_daily_priorities"]["items"][0]["id"], 1)
@@ -109,7 +110,9 @@ class Protocol(unittest.IsolatedAsyncioTestCase):
             ("get_calibration_report", {"dataset": "other"}),
             ("save_answer", {}),
         ]:
-            self.assertTrue((await client.call_tool(name, args)).isError)
+            self.assertTrue((await client.call_tool(name, args)).is_error)
+        missing = await client.call_tool("get_job_details", {"job_id": 999})
+        self.assertIn("no está disponible", missing.content[0].text)
 
     async def test_stdio(self):
         async with mcp_client.session() as client:
@@ -120,15 +123,30 @@ class Protocol(unittest.IsolatedAsyncioTestCase):
         server = build_server()
         with self.assertRaises(ValueError):
             http_app(server, "short")
-        app = http_app(server, token)
-        async with server.session_manager.run(), httpx.AsyncClient(transport=httpx.ASGITransport(app=app)) as web:
+        with self.assertRaises(ValueError):
+            http_app(server, token, public_host="https://example.org")
+        app = http_app(server, token, public_host="mcp.example.org")
+        async with server.session_manager.run(), httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as web:
             url = "http://127.0.0.1:8765/mcp"
             self.assertEqual((await web.post(url)).status_code, 401)
             self.assertEqual((await web.post(url, headers={"Authorization": "Bearer other"})).status_code, 401)
+            self.assertEqual((await web.post(url, headers=[("Authorization", "Bearer " + token)] * 2)).status_code, 401)
             web.headers["Authorization"] = "Bearer " + token
             for header in [{"Origin": "https://other.invalid"}, {"Host": "other.invalid"}]:
                 self.assertIn((await web.post(url, headers=header, json={})).status_code, (400, 403, 421))
-            async with streamable_http_client(url, http_client=web) as streams, ClientSession(*streams[:2]) as client:
+            # A configured public hostname remains valid; arbitrary origins do not.
+            request = {
+                "jsonrpc": "2.0",
+                "method": "initialize",
+                "id": 1,
+                "params": {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}},
+            }
+            response = await web.post(
+                url, headers={"Host": "mcp.example.org", "Accept": "application/json, text/event-stream"}, json=request
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["result"]["serverInfo"]["name"], "search_chamba")
+            async with streamable_http_client(url, http_client=web) as streams, ClientSession(*streams) as client:
                 await self.exercise(client)
 
     async def test_streamable_http_over_loopback(self):
@@ -136,7 +154,7 @@ class Protocol(unittest.IsolatedAsyncioTestCase):
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
             token = secrets.token_urlsafe(32)
-            server = uvicorn.Server(uvicorn.Config(http_app(build_server(port), token), log_level="error", access_log=False))
+            server = uvicorn.Server(uvicorn.Config(http_app(build_server(), token, port=port), log_level="error", access_log=False))
             task = asyncio.create_task(server.serve(sockets=[sock]))
             try:
                 async with asyncio.timeout(15):
@@ -145,9 +163,9 @@ class Protocol(unittest.IsolatedAsyncioTestCase):
                             await task
                             self.fail("HTTP server did not start")
                         await asyncio.sleep(0.02)
-                    async with httpx.AsyncClient(headers={"Authorization": "Bearer " + token}, trust_env=False) as web:
+                    async with httpx2.AsyncClient(headers={"Authorization": "Bearer " + token}, trust_env=False) as web:
                         async with streamable_http_client(f"http://127.0.0.1:{port}/mcp", http_client=web) as streams:
-                            async with ClientSession(*streams[:2]) as client:
+                            async with ClientSession(*streams) as client:
                                 await self.exercise(client)
             finally:
                 server.should_exit = True
