@@ -14,9 +14,8 @@ from backend.pipeline.ghost_filter import clean
 
 def coverage(job, requirements, index, profile=None, cv=None):
     """Only count verified evidence visible in this PDF. Recheck each match, including rewrites."""
-    technical = [
-        Requirement.model_validate({k: r[k] for k in Requirement.model_fields if k in r}) for r in requirements if r["kind"] != "contract"
-    ]
+    technical_rows = [r for r in requirements if r["kind"] != "contract"]
+    technical = [Requirement.model_validate({k: r[k] for k in Requirement.model_fields if k in r}) for r in technical_rows]
     sources = [clean(job.get(k)) for k in ("title", "location", "description")]
     full = audit(technical, sources, {key: original for key, (original, _) in index.items()}, profile)
     shown = audit(technical, sources, {key: rendered for key, (_, rendered) in index.items() if rendered}, cv)
@@ -27,11 +26,11 @@ def coverage(job, requirements, index, profile=None, cv=None):
     weights = {"mandatory": 4, "preferred": 2, "learnable": 1}
     earned = total = possible = 0
     rows = []
-    for original, current in zip(full, shown):
+    for saved, original, current in zip(technical_rows, full, shown, strict=True):
         weight = weights[current["kind"]]
-        backed = original["status"] in ("met", "equivalent")
+        backed = original["status"] in ("met", "equivalent") and not saved.get("manual_override")
         included = backed and current["status"] in ("met", "equivalent")
-        transfer = transfers.get(len(rows)) if not backed and original["status"] == "unknown" else None
+        transfer = transfers.get(len(rows)) if not backed and original["status"] == "unknown" and not saved.get("manual_override") else None
         total += weight
         possible += weight if backed else 0
         earned += weight if included else 0
