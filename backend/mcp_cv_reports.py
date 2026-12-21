@@ -153,24 +153,40 @@ def reports(db, job_id, *, version=None):
     for row in rows:
         try:
             saved = json.loads(row["report"])
-            packet = json.loads(row["packet"]) if row["packet"] else {}
-            review = json.loads(row["critique"] or "null")
-            if not isinstance(saved, dict) or not isinstance(packet, dict) or (review is not None and not isinstance(review, dict)):
+            if not isinstance(saved, dict):
                 raise ValueError("Invalid stored report")
-            item = dict(
-                saved,
-                version=row["id"],
-                created_at=row["created_at"],
-                stale=not current or row["revision"] not in current,
-                reviewer=row["reviewer"],
-                review=review,
-                sent_format=row["format"],
-                achievements=packet.get("achievements"),
-            )
         except (ValueError, TypeError):
             logging.getLogger(__name__).warning("Unreadable CV report version %s", row["id"])
+            if version is not None:
+                raise LookupError("El informe de esta versión está dañado.") from None
             continue
-        if current is not None:
+        try:
+            packet = json.loads(row["packet"]) if row["packet"] else {}
+            if not isinstance(packet, dict):
+                raise ValueError("Invalid stored packet")
+        except (ValueError, TypeError):
+            logging.getLogger(__name__).warning("Unreadable CV packet version %s", row["id"])
+            packet = None
+        try:
+            review = json.loads(row["critique"] or "null")
+            if review is not None and not isinstance(review, dict):
+                raise ValueError("Invalid stored review")
+        except (ValueError, TypeError):
+            logging.getLogger(__name__).warning("Unreadable CV review version %s", row["id"])
+            review = None
+        item = dict(
+            saved,
+            version=row["id"],
+            created_at=row["created_at"],
+            stale=not current or row["revision"] not in current,
+            reviewer=row["reviewer"],
+            review=review,
+            sent_format=row["format"],
+            achievements=packet.get("achievements") if packet is not None else None,
+        )
+        if packet is None:
+            item["refresh_pending"] = True
+        if current is not None and packet is not None:
             try:
                 ats = item.get("ats") or {}
                 old_fit = (item.get("diagnosis") or {}).get("version") == 6
