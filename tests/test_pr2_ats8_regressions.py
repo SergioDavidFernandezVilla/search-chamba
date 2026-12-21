@@ -79,8 +79,9 @@ class OptimizerTests(unittest.TestCase):
 
 class DocumentTests(unittest.TestCase):
     def setUp(self):
-        from backend.profile import Profile
         import yaml
+
+        from backend.profile import Profile
 
         self.profile = Profile.model_validate(yaml.safe_load(Path("config/master_profile.example.yaml").read_text()))
         self.bullet = self.profile.experiences[0].bullets[0]
