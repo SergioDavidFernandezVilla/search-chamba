@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 import yaml
 
-from backend.ats import normalize_category
+from backend.ats import canonical_url, normalize_category
 from backend.settings import ROOT, settings
 
 from .geo_prefilter import GEO, incompatible, location_barrier, target
@@ -85,16 +85,33 @@ def reject(job, profile=None, *, policy=None, now=None, geo=True, country_code=N
     waived = job.get("_waived", ())
     title = job["title"]
     text = clean(" ".join(job.get(k) or "" for k in ("title", "location", "description")))
+    body = clean(job.get("description"))
+    pool_heading = re.fullmatch(
+        r"(?:talent pool|join our talent network|general application|future opportunities|expression of interest)[.!]?",
+        body,
+        re.I,
+    )
     if "talent_pool" not in waived and re.search(
         r"\b(talent pool|general application|future opportunities|don['’]t see your role|join our talent network|always hiring|pipeline role|expression of interest)\b",
-        text,
+        title if target(title) and not pool_heading else text,
         re.I,
     ):
         return "talent_pool"
     if "ai_training_gig" not in waived and re.search(r"\bAI Data\b", title, re.I) and re.search(r"judge the AI.s work", text, re.I):
         return "ai_training_gig"
-    if "ai_training_gig" not in waived and re.search(
-        r"\b(ai trainer|llm trainer|coding specialist for ai training|rlhf|prompt evaluator|freelance ai|data annotation)\b", text, re.I
+    training_role = re.search(
+        r"\b(ai trainer|llm trainer|coding specialist for ai training|prompt evaluator|freelance ai)\b", title, re.I
+    ) or re.fullmatch(r"(?:ai trainer|llm trainer|prompt evaluator|freelance ai)[.!]?", body, re.I)
+    if "ai_training_gig" not in waived and (
+        training_role
+        or (
+            not target(title)
+            and re.search(
+                r"\b(ai trainer|llm trainer|coding specialist for ai training|rlhf|prompt evaluator|freelance ai|data annotation)\b",
+                text,
+                re.I,
+            )
+        )
     ):
         return "ai_training_gig"
     if "ghost_job_suspected" not in waived and any(dt < now - timedelta(days=30) for dt in dates(job)):
@@ -127,6 +144,7 @@ def reject(job, profile=None, *, policy=None, now=None, geo=True, country_code=N
             incompatible(job.get("location"), clean(job.get("description")))
             or incompatible("", title)
             or location_barrier(job.get("location"), clean(job.get("description")))
+            or location_barrier("", title)
         )
     ):
         return GEO
@@ -150,8 +168,8 @@ def classify(rows, now=None, policy=None, geo=True):
     code = country()
     groups = defaultdict(list)
     reasons = {}
-    loops = defaultdict(list)
     duplicates = {}
+    anonymous_reposts = defaultdict(list)
     for j in rows:
         key = j["id"]
         reason = reject(j, policy=policy, now=now, geo=geo, country_code=code)
@@ -161,20 +179,27 @@ def classify(rows, now=None, policy=None, geo=True):
             continue
         # Preserve punctuation in technical terms (C++, C#).
         description = clean(j["description"]).casefold()
-        groups[j["company_id"], description or key].append(j)
+        external = str(j.get("external_id") or j.get("requisition_id") or "").strip()
+        url = canonical_url(j["url"]) if j.get("url") else ""
+        identity = ("id", external) if external else ("url", url) if url else None
+        groups[j["company_id"], norm(j["title"]), description or key, identity].append(j)
     for group in groups.values():
         if len({norm(j["location"]) for j in group}) > 1:
-            best = min(group, key=lambda j: (rank(j, code), j["id"]))
+            best = min(group, key=lambda j: (j["id"] in reasons, rank(j, code), j["id"]))
             for j in group:
                 if j != best:
                     duplicates[j["id"]] = best["id"]
                     if reasons.get(j["id"]) == GEO:
                         reasons.pop(j["id"])
+        # Legacy/imported rows without IDs or URLs retain the existing fallback,
+        # but identified requisitions can never be classified by title alone.
         for j in group:
+            if j.get("external_id") or j.get("requisition_id") or j.get("url"):
+                continue
             dt = min(dates(j), default=None)
             if j["id"] not in duplicates and dt and now - timedelta(days=45) <= dt <= now:
-                loops[j["company_id"], norm(j["title"])].append(j["id"])
-    for ids in loops.values():
+                anonymous_reposts[j["company_id"], norm(j["title"]), clean(j["description"]).casefold()].append(j["id"])
+    for ids in anonymous_reposts.values():
         if len(ids) > 2:
             for key in ids:
                 reasons.setdefault(key, "repost_loop")

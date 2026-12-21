@@ -2,8 +2,9 @@
 
 import re
 from datetime import date
+from types import SimpleNamespace
 
-from .semantics import NEGATION, normalize
+from .semantics import NEGATION, constraints_match, evidence_text, normalize, verify
 
 MONTHS = {
     m: i
@@ -146,7 +147,7 @@ def stack_history(quote, profile, facts, technologies, today):
     )
 
 
-def tenure(quote, match, profile, facts, technologies, today):
+def tenure(quote, match, profile, facts, technologies, today, *, metadata=None):
     lo = int(match[1]) * 12
     hi = int(match[2]) * 12 if match[2] else None
     if hi is None and re.search(r"up to|at most|hasta|maximo", quote):
@@ -164,6 +165,8 @@ def tenure(quote, match, profile, facts, technologies, today):
     ) or re.search(r"leadership|management|managing|liderazgo|senior|fintech|healthcare|production|enterprise|mentoring", quote):
         return None
     months = set()
+    role_months = set()
+    durations = []
     ids = []
     for job in profile.experiences:
         if engineering and not re.search(
@@ -173,18 +176,58 @@ def tenure(quote, match, profile, facts, technologies, today):
         span = interval(job.dates, today)
         if span is None:
             continue
+        role_months.update(span)
         for bullet in job.bullets:
             if not bullet.verified or bullet.id not in facts:
                 continue
-            text = NEGATION.sub("", normalize(facts[bullet.id]))
+            text = evidence_text(facts[bullet.id])
+            if not constraints_match(quote, text):
+                continue
             if web and not re.search(r"\bweb\b", text):
                 continue
             terms = set().union(*technologies(text))
             if any(not group & terms for group in required):
                 continue
-            months.update(span)
-            ids.append(bullet.id)
-    count = len(months)
+            if required:
+                # A dated role bounds a skill's duration but cannot establish it.
+                # Only count an explicit duration tied to a single required technology.
+                if len(required) == 1:
+                    for claim in re.split(r"(?<=[.!?])\s+|[;\n]", text):
+                        terms = set().union(*technologies(claim))
+                        if not required[0] & terms or terms - required[0]:
+                            continue
+                        duration = RANGE.search(claim)
+                        if (
+                            duration
+                            and not duration[2]
+                            and re.search(r"\b(?:for|durante|por)\s+\d+|\b\d+\+?\s*(?:years?|anos?)\s+(?:of|de)\b", claim)
+                        ):
+                            durations.append((min(len(span), int(duration[1]) * 12), bullet.id))
+            else:
+                months.update(span)
+                ids.append(bullet.id)
+    if required:
+        count = max((n for n, _ in durations), default=None)
+        ids = [key for n, key in durations if n == count]
+        if metadata is not None:
+            metadata.update(
+                role_tenure_months=len(role_months),
+                skill_tenure_months=count,
+                project_evidence_ids=[
+                    bullet.id
+                    for project in getattr(profile, "projects", [])
+                    for bullet in project.bullets
+                    if bullet.verified
+                    and bullet.id in facts
+                    and all(group & set().union(*technologies(evidence_text(facts[bullet.id]))) for group in required)
+                ],
+            )
+        if count is None:
+            return "unknown", [], f"{len(role_months)} meses de antigüedad laboral; duración tecnológica no acreditada."
+    else:
+        count = len(months)
+        if metadata is not None:
+            metadata.update(role_tenure_months=len(role_months), skill_tenure_months=None, project_evidence_ids=[])
     ok = bool(ids and lo <= count and (hi is None or count <= hi))
     return (
         "met" if ok else "unknown",
@@ -231,13 +274,22 @@ def enrich(entry, profile, facts, technologies, today=None):
     quote = normalize(entry["quote"])
     result = degree(quote, profile.education)
     source = "education"
+    if result is not None and (list(technologies(entry["name"])) or list(technologies(quote))):
+        # A mixed clause requires independent proof of each component.
+        technical_ids, _ = verify(SimpleNamespace(name=entry["name"], quote=entry["quote"]), entry["evidence_ids"], facts, technologies)
+        if result[0] in ("met", "equivalent") and technical_ids:
+            result = (result[0], technical_ids, result[2] + " Tecnologías acreditadas por evidencia independiente.")
+        else:
+            result = ("unknown", [], "La formación no acredita las tecnologías de este requisito compuesto.")
     years = RANGE.search(quote)
     if result is None and re.search(FULL_STACK, quote):
         source = "employment"
         result = stack_history(quote, profile, facts, technologies, today or date.today())
     if result is None and years:
         source = "employment"
-        result = tenure(quote, years, profile, facts, technologies, today or date.today())
+        metadata = {}
+        result = tenure(quote, years, profile, facts, technologies, today or date.today(), metadata=metadata)
+        entry.update(metadata)
     if result is None and not years and not list(technologies(quote)):
         source = "interpersonal"
         result = interpersonal(quote, facts)

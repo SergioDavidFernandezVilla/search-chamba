@@ -18,46 +18,52 @@ def target(title):
 
 GEO = "geo_incompatible_deterministic"
 US = r"(?:u\.?s\.?a?|united states)"
-REGION = rf"(?:{US}|eu|european union|uk|united kingdom|canada|emea|apac)"
+REGION = rf"(?:{US}|eu|european union|uk|united kingdom|canad[aá]|germany|alemania|emea|apac)"
 STATES = "alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|georgia|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|new york|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|washington|west virginia|wisconsin|wyoming"
 STRICT = re.compile(
-    rf"\b(?:{REGION}[ -]+only|must (?:reside|live|be (?:based|located)) in (?:the )?(?:state of )?(?:{REGION}|{STATES})|{US} (?:work authori[zs]ation|citizens?hip) (?:is )?required|must be (?:a )?{US} citizen|no sponsorship\s*/\s*{US} citizen)\b",
+    rf"\b(?:{REGION}[ -]+only|must (?:reside|live|be (?:based|located)) in (?:the )?(?:state of )?(?:{REGION}|{STATES})|(?:debe[n]?|es obligatorio) (?:residir|vivir|estar ubicad[oa]s?) en (?:{REGION}|{STATES})|{US} (?:work authori[zs]ation|citizens?hip) (?:is )?required|must be (?:a )?{US} citizen|no sponsorship\s*/\s*{US} citizen)\b",
     re.I,
 )
 FOREIGN = rf"(?:{REGION}|{STATES}|london|toronto|berlin|paris|boston|san francisco|seattle|chicago|vancouver|india|germany|spain|brazil|argentina|colombia|poland|australia|france|netherlands|singapore|madrid|new york city)"
 
 
+def residence_restriction(value):
+    value = re.sub("[‑–—]", "-", value or "")
+    for m in STRICT.finditer(value):
+        before, after = value[: m.start()], value[m.end() :]
+        # A residence list can continue beyond the first restricted country.
+        if re.match(r"\s*(?:[,/]|and\b|or\b|o\b|y\b)", after, re.I) and re.search(
+            r"(?<!new )\b(?:m[eé]xico|mx|latam|latin america|north america|americas)\b",
+            re.split(r"[.;!\n]", after, maxsplit=1)[0],
+            re.I,
+        ):
+            continue
+        if (
+            re.search(
+                r"\b(?:salary|pay range|compensation|benefits|401k|stock purchase|eligible plans|concierge service|base pay|wages)\b[^.!?]{0,110}$",
+                before,
+                re.I,
+            )
+            and "only" in m.group().lower()
+        ):
+            continue
+        if re.match(
+            r"[\s\].:()-]*(?:this range|.{0,60}equal (?:employment )?opportunit|the salary|salary range|compensation|benefits|privacy notice)",
+            after,
+            re.I,
+        ):
+            continue
+        if not re.search(
+            r"\b(?:not|no|do not|don't|not a|not limited to|not restricted to)\s+$", value[: m.start()], re.I
+        ) and not re.match(r"\s*(?:is not required|for (?:benefits|salary|pay))", value[m.end() :], re.I):
+            return m.group()
+    return ""
+
+
 def incompatible(location, text=""):
     for value in (location or "", text or ""):
-        value = re.sub("[‑–—]", "-", value)
-        for m in STRICT.finditer(value):
-            before, after = value[: m.start()], value[m.end() :]
-            # A residence list can continue beyond the first restricted country.
-            if re.match(r"\s*(?:[,/]|and\b)", after, re.I) and re.search(
-                r"(?<!new )\b(?:m[eé]xico|mx|latam|latin america|north america|americas)\b",
-                re.split(r"[.;!\n]", after, maxsplit=1)[0],
-                re.I,
-            ):
-                continue
-            if (
-                re.search(
-                    r"\b(?:salary|pay range|compensation|benefits|401k|stock purchase|eligible plans|concierge service|base pay|wages)\b[^.!?]{0,110}$",
-                    before,
-                    re.I,
-                )
-                and "only" in m.group().lower()
-            ):
-                continue
-            if re.match(
-                r"[\s\].:()-]*(?:this range|.{0,60}equal (?:employment )?opportunit|the salary|salary range|compensation|benefits|privacy notice)",
-                after,
-                re.I,
-            ):
-                continue
-            if not re.search(
-                r"\b(?:not|no|do not|don't|not a|not limited to|not restricted to)\s+$", value[: m.start()], re.I
-            ) and not re.match(r"\s*(?:/|,?\s*or\b|and Mexico|is not required|for (?:benefits|salary|pay))", value[m.end() :], re.I):
-                return True
+        if residence_restriction(value):
+            return True
         if not re.search(r"\b(?:mexico|méxico|mx|latam|worldwide|anywhere|or remote|not hybrid)\b", value, re.I):
             if re.search(rf"\b(?:on[ -]?site|hybrid)\b(?: role| position| work)?(?: in| at)?[\s,():-]+{FOREIGN}\b", value, re.I):
                 return True
@@ -93,12 +99,12 @@ ACCESS = re.compile(
 )
 MANDATORY_OFFICE = re.compile(
     r"(?:required to (?:work from|commute to|attend) the office|"
-    r"(?:must|need to|expected to) (?:be in (?:the |our )?office|work (?:on[- ]?site|from the office))|"
+    r"(?:must|need to|expected to) (?:be in (?:the |our )?office|work (?:on[- ]?site|(?:in|from) (?:the |our )?office))|"
     r"this is a hybrid role.{0,100}(?:office|split your time)|"
     r"the role is hybrid, for candidates based in|"
     r"(?:you will|you.ll) be based in our [\w ]{1,35} office|"
     r"work onsite (?:three|two|four|five|\d) days a week|"
-    r"presencial (?:obligatorio|en oficina))",
+    r"\b(?:on[- ]?site|in[- ]office) (?:is )?required\b|presencial (?:obligatorio|en oficina))",
     re.I,
 )
 
@@ -107,6 +113,10 @@ def location_barrier(location, description):
     """Return the exact restriction for Mexico-based remote work, or no hard exclusion."""
     loc = (location or "").strip()
     body = description or ""
+    for value in (loc, body):
+        restriction = residence_restriction(value)
+        if restriction:
+            return restriction
     office = MANDATORY_OFFICE.search(body)
     if office and not re.search(r"\b(?:not|never|no longer)(?: be)?\s+$", body[: office.start()], re.I):
         return office.group()
@@ -122,8 +132,26 @@ def location_barrier(location, description):
             continue
         if OUTSIDE.match(clause) and not INCLUSIVE.search(clause) and not ACCESS.search(body):
             return match.group()
+    modality = re.search(
+        r"\b(?:on[- ]?site|hybrid|h[ií]brid[oa]|presencial)\b(?: role| position| work)?(?: in| en| at)?[\s,():-]+"
+        r"(?:m[eé]xico(?: city)?|ciudad de m[eé]xico|cdmx)\b|"
+        r"\b(?:m[eé]xico city|ciudad de m[eé]xico|cdmx)\s+(?:on[- ]?site|hybrid|presencial)\b",
+        body,
+        re.I,
+    )
+    if (
+        modality
+        and not re.search(r"\b(?:or remote|o remoto|not|no)\s*$", body[: modality.start()], re.I)
+        and not re.match(r"\s*(?:or remote|o remoto)", body[modality.end() :], re.I)
+    ):
+        return modality.group()
     if re.search(r"\b(?:reside|live|located|based) in [^.;]{0,95}\b(?:m[eé]xico|latam|mx|americas)\b", body, re.I):
         return ""
+    # A location explicitly classified as onsite/hybrid is not remote merely
+    # because it is within Mexico. Do not reject an explicit remote alternative.
+    onsite = re.search(r"\b(?:on[- ]?site|in[- ]office|hybrid|h[ií]brid[oa]|presencial)\b", loc, re.I)
+    if onsite and not re.search(r"\b(?:remote|remoto|not|no)\b", loc, re.I):
+        return loc
     if INCLUSIVE.search(loc) or ACCESS.search(body) or re.search(r"(?i)work from anywhere(?! in | within )", body):
         return ""
     if re.search(r"\b(?:GMT|UTC)[+-]\d", body, re.I) and not re.search("remote", loc, re.I):
