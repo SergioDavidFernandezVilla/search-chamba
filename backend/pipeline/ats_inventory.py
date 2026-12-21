@@ -186,17 +186,30 @@ def recover(job, analysis, profile, index=None):
                 item["evidence_ids"] = candidates
         requests.append(Requirement.model_validate(item))
     checked = audit(requests, sources, facts, profile)
+    # Full rescoring also supplies the previous saved analysis on the job.
+    # Carry an unresolved manual decision only for the same profile and exact
+    # criterion; a changed citation or independent proof supersedes it.
+    prior_overrides = {}
+    try:
+        previous = json.loads(job.get("llm_rationale_json") or "{}") or {}
+    except (ValueError, TypeError):
+        previous = {}
+    if isinstance(previous, dict) and previous.get("profile_revision") and previous["profile_revision"] == analysis.get("profile_revision"):
+        for past in previous.get("requirements") or []:
+            if past.get("manual_override"):
+                prior_overrides[(past["name"], past["kind"], past["quote"])] = past
     for i, (old, row) in enumerate(zip(analysis["requirements"], checked, strict=True)):
+        manual = old if old.get("manual_override") else prior_overrides.get((row["name"], row["kind"], row["quote"]), {})
         if (
-            old.get("manual_override")
-            and old.get("reviewed_at")
+            manual.get("manual_override")
+            and manual.get("reviewed_at")
             and row["quote_verified"]
-            and row["quote"] == " ".join(old.get("quote", "").split())
+            and row["quote"] == " ".join(manual.get("quote", "").split())
             and row["status"] == "unknown"
-            and old.get("evidence_ids")
-            and all(key in facts for key in old["evidence_ids"])
+            and manual.get("evidence_ids")
+            and all(key in facts for key in manual["evidence_ids"])
         ):
-            row.update(status="met", evidence_ids=old["evidence_ids"], manual_override=True, reviewed_at=old["reviewed_at"])
+            row.update(status="met", evidence_ids=manual["evidence_ids"], manual_override=True, reviewed_at=manual["reviewed_at"])
         if row["status"] == "unknown" and old.get("evidence_relation"):
             row.setdefault("evidence_relation", old["evidence_relation"])
         if row["kind"] == "contract" and old.get("reviewed_at"):
