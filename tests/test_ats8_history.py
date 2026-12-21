@@ -26,6 +26,9 @@ class HistoryTests(unittest.TestCase):
             patch.object(mcp_cv_reports, "load_profile", side_effect=OSError),
             patch.object(mcp_cv, "public_report", side_effect=lambda item: item),
         ):
+            self.assertEqual([r["version"] for r in mcp_cv_reports.reports(db, 1)], [3, 2])
+            with self.assertRaisesRegex(LookupError, "dañado"):
+                mcp_cv.get_cv_report(1, 1)
             current = mcp_cv.get_cv_report(1)
             self.assertEqual(current["latest_version"], 3)
             self.assertEqual(current["report"]["version"], 2)

@@ -7,6 +7,7 @@ import httpx
 import test_phase19 as prior
 from test_phase15 import isolated
 
+from backend.history import VERSION
 from backend.pipeline.strategy import evaluate
 
 
@@ -68,6 +69,7 @@ class Integration(unittest.IsolatedAsyncioTestCase):
 
     async def test_proof_and_channel(self):
         self.analysis["seniority_and_scope_fit"] = 16
+        self.analysis["algorithm"] = VERSION
         with self.db as db:
             db.execute("UPDATE jobs SET llm_rationale_json=?", (json.dumps(self.analysis),))
             db.execute("INSERT INTO vacancy_checks(job_id,state,checked_at,cause) VALUES(1,'active','','demo')")

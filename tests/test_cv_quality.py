@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace as Obj
 from unittest.mock import patch
 
+from backend.history import VERSION
 from backend.pipeline.cv_quality import InvalidCV, inspect_text, optimize, removable, validate_pdf
 
 
@@ -92,15 +93,23 @@ class CVTests(unittest.TestCase):
             from backend.profile import render
 
             source = render(self.cv)
-        with TemporaryDirectory() as tmp:
-            path = Path(tmp)
-            (path / "resume.tex").write_text(source, encoding="utf8")
-            cmd = ["tectonic", "--only-cached"] if shutil.which("tectonic") else ["pdflatex", "-no-shell-escape", "-halt-on-error"]
-            result = subprocess.run([*cmd, "resume.tex"], cwd=tmp, capture_output=True, timeout=45)
-            self.assertEqual(result.returncode, 0, (result.stdout + result.stderr)[-500:])
-            report = validate_pdf(path / "resume.pdf", self.cv, self.req)
-            self.assertEqual(report["covered"], 1)
-            self.assertEqual(len(report["sha256"]), 64)
+
+        from concurrent.futures import ThreadPoolExecutor
+
+        def compile_and_check(_):
+            with TemporaryDirectory() as tmp:
+                path = Path(tmp)
+                (path / "resume.tex").write_text(source, encoding="utf8")
+                cmd = ["tectonic", "--only-cached"] if shutil.which("tectonic") else ["pdflatex", "-no-shell-escape", "-halt-on-error"]
+                result = subprocess.run([*cmd, "resume.tex"], cwd=tmp, capture_output=True, timeout=45)
+                self.assertEqual(result.returncode, 0, (result.stdout + result.stderr)[-500:])
+                report = validate_pdf(path / "resume.pdf", self.cv, self.req)
+                self.assertEqual(report["covered"], 1)
+                self.assertEqual(len(report["sha256"]), 64)
+
+        # Separate working directories prevent one render from masking another's failure.
+        with ThreadPoolExecutor(max_workers=2) as workers:
+            list(workers.map(compile_and_check, range(64)))
 
     def test_in_memory_pipeline(self):
         import asyncio
@@ -122,7 +131,7 @@ class CVTests(unittest.TestCase):
             db.row_factory = sqlite3.Row
             db.executescript((Path(__file__).parents[1] / "backend/schema.sql").read_text())
             db.execute("INSERT INTO companies VALUES(1,'Demo','demo','demo',1,NULL)")
-            analysis = json.dumps(dict(requirements=self.req, decision="clear"))
+            analysis = json.dumps(dict(requirements=self.req, decision="clear", algorithm=VERSION))
 
             def compile_mock(cv, path, requirements, report, track=None, mode="auto"):
                 if cv is None:

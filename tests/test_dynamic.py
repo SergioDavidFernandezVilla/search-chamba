@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 from backend import dynamic
+from backend.history import VERSION
 from backend.maintenance import needs_score
 from backend.profile_editor import parse
 from backend.settings import ROOT
@@ -54,7 +55,7 @@ class DynamicTests(unittest.TestCase):
         self.assertIsNone(dynamic.suggestions(self.profile, records)[0]["proposal"])
 
     def test_revision(self):
-        raw = dict(requirements=[], profile_revision=dynamic.fingerprint(self.profile))
+        raw = dict(requirements=[], algorithm=VERSION, profile_revision=dynamic.fingerprint(self.profile))
         self.profile.personal["email"] = "different@example.org"
         self.assertFalse(needs_score(raw, self.profile))
         self.a.confidential = True
