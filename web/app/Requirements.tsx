@@ -47,6 +47,7 @@ export type Assessment = {
     status: string
     quote: string
     reviewed_at?: string
+    manual_override?: boolean
     quote_verified?: boolean
     evidence_relation?: string
     explanation: string
@@ -96,11 +97,13 @@ export function Requirements({ a }: { a: Assessment }) {
         <article key={i}>
           <small>
             {kinds[r.kind]} ·{' '}
-            {r.reviewed_at
-              ? r.status === 'met'
-                ? 'Confirmado manualmente'
-                : statuses[r.status] + ' · Manual'
-              : statuses[r.status]}
+            {r.manual_override
+              ? 'Override manual · Sin acreditación semántica'
+              : r.reviewed_at
+                ? r.status === 'met'
+                  ? 'Confirmado manualmente'
+                  : statuses[r.status] + ' · Manual'
+                : statuses[r.status]}
           </small>
           <strong>{r.name}</strong>
           {r.quote ? <blockquote>“{r.quote}”</blockquote> : <p>Sin cita verificable en el anuncio.</p>}

@@ -68,7 +68,7 @@ export function Review({
       }}
     >
       <summary>Revisión manual e historial</summary>
-      {job.status === 'scored' && (
+      {job.status === 'scored' && !job.analysis.needs_reevaluation && (
         <>
           <p>
             Confirma condiciones personales sin incluir datos privados. Para una competencia técnica indica un

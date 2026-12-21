@@ -62,9 +62,10 @@ async def process(db, client, job, profile, threshold, folder, filter_only=False
 
     from .assessment import outdated
 
-    if outdated(analysis, fingerprint(profile) if analysis.get("profile_revision") else None):
+    revision = fingerprint(profile)
+    if outdated(analysis, revision):
         return "scored"
-    if priority(job, analysis, threshold)["decision"] != "clear":
+    if priority(job, analysis, threshold, revision=revision)["decision"] != "clear":
         return "scored"
     if db.execute("SELECT 1 FROM jobs WHERE duplicate_of=? AND status='submitted'", (job["id"],)).fetchone():
         return "scored"
@@ -85,6 +86,11 @@ async def process(db, client, job, profile, threshold, folder, filter_only=False
                 raise InvalidCV({"errors": ["No se pudo preparar el CV."]})
             cv.personal["email"] = resolve(db, job["id"], profile.personal["email"])["cv"]
             ids = await asyncio.to_thread(compile_cv, cv, staged, requirements, report, track, analysis.get("narrative_mode", "auto"))
+            from .document_review import check_pdf
+
+            document = check_pdf(staged.read_bytes(), job, requirements, profile, ids)
+            if document["errors"]:
+                raise InvalidCV(dict(report, errors=document["errors"], matrix=document["matrix"]))
             report["contact_hash"] = stamp(cv.personal["email"])
             report["job_hash"] = job["content_hash"]
         except InvalidCV as exc:
@@ -121,11 +127,11 @@ async def process(db, client, job, profile, threshold, folder, filter_only=False
 
 
 def batch(db, revision, threshold, limit, filter_only):
-    from .assessment import outdated
+    from .assessment import assessment, outdated
 
     def current(raw):
         data = json.loads(raw or "{}")
-        return not outdated(data, revision)
+        return revision is not None and not outdated(data, revision) and assessment(data)["decision"] == "clear"
 
     db.create_function("current_evaluation", 1, current)
     try:
@@ -136,7 +142,6 @@ def batch(db, revision, threshold, limit, filter_only):
             AND NOT EXISTS (SELECT 1 FROM jobs s WHERE s.duplicate_of=j.id AND s.status='submitted')
             AND (j.status='new' OR
             (? AND j.status='scored' AND remote_eligible IN ('confirmed','likely') AND match_score>=?
-            AND json_extract(j.llm_rationale_json,'$.decision')='clear'
             AND json_extract(j.llm_rationale_json,'$.cv_report.errors[0]') IS NULL
             AND current_evaluation(j.llm_rationale_json)))
             ORDER BY first_seen_at DESC,j.id DESC LIMIT ?""",

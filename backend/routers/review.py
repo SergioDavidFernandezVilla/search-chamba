@@ -1,6 +1,8 @@
+import sqlite3
 from contextlib import closing
 
 from fastapi import APIRouter, HTTPException
+from yaml import YAMLError
 
 from backend import evidence
 from backend.api_dependencies import connect
@@ -38,9 +40,18 @@ def review_log(id: int):
 def review_requirement(id: int, body: review.Review):
     if state["running"] or state["browser"]:
         raise HTTPException(409, "Espera a que termine el ciclo actual.")
+    from backend.dynamic import fingerprint
+
+    try:
+        profile = load_profile() if callable(load_profile) else None
+        profile_revision = fingerprint(profile) if profile is not None else None
+    except (OSError, ValueError, TypeError, AttributeError, YAMLError, sqlite3.Error):
+        profile = None
+        profile_revision = None
+    if profile is None or profile_revision is None:
+        raise HTTPException(409, "No se pudo verificar el perfil vigente. Reevalúa antes de revisar requisitos.")
     verified: dict[str, str] = {}
     if body.decision == "met" and body.evidence_id.strip():
-        profile = load_profile()
         verified = {
             b.id: b.text
             for g in profile.experiences + profile.projects
@@ -49,7 +60,7 @@ def review_requirement(id: int, body: review.Review):
             if b.verified
         }
     with closing(connect()) as db, db:
-        return review.resolve(db, id, body, verified)
+        return review.resolve(db, id, body, verified, profile_revision)
 
 
 @evidence_router.get("/jobs/{id}/evidence")

@@ -99,7 +99,13 @@ def describe(row, detail=False, revision=None):
             threshold=settings.min_match_score,
             freshness=rank.get("freshness"),
             track=text(raw.get("track")),
-            requirements=[{k: text(r.get(k)) for k in ("name", "kind", "status", "evidence_relation")} for r in requirements[:20]],
+            requirements=[
+                dict(
+                    {k: text(r.get(k)) for k in ("name", "kind", "status", "evidence_relation")},
+                    manual_override=bool(r.get("manual_override")),
+                )
+                for r in requirements[:20]
+            ],
             requirement_count=len(requirements),
             pending=[text(x) for x in rank.get("pending", [])[:8]],
             blockers=[text(x) for x in rank.get("blockers", [])[:8]],

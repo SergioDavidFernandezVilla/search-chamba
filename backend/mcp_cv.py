@@ -371,15 +371,15 @@ def preview_cv(
                 for b in g.bullets
                 if b.verified
             }
-            # Explore verified project evidence even when every parent omitted it.
-            for project in profile.projects:
-                if project.confidential:
+            # Explore relevant verified employment and public project evidence omitted by every parent.
+            for group in profile.experiences + profile.projects:
+                if getattr(group, "confidential", False):
                     continue
-                for bullet in project.bullets:
+                for bullet in group.bullets:
                     if bullet.id not in facts_map or bullet.id in sources:
                         continue
                     wording = spanish_project_line(bullet, profile.do_not_claim) if pool[best].language == "es" else ""
-                    if wording is None or len(wording) > 520:
+                    if wording is None or len(wording or bullet.text) > 520:
                         continue
                     if any(bullet.id in r["evidence_ids"] for r in reqs) or any(ats4.literal(wording or bullet.text, t) for t in targets):
                         sources[bullet.id] = (None, Line(id=bullet.id, wording=wording))

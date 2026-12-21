@@ -78,7 +78,10 @@ class Integration(unittest.IsolatedAsyncioTestCase):
         self.change("select", ids=[1])
         fake = isolated(self.root)
         fake["backend.pipeline.scoring"] = type("Score", (), {"band": staticmethod(lambda _: "priority")})
-        with patch.dict(sys.modules, fake):
+        with (
+            patch.dict(sys.modules, fake),
+            patch("backend.pipeline.assessment.current_revision", return_value=self.analysis["profile_revision"]),
+        ):
             from api_isolation import isolated_app
 
             app = isolated_app()

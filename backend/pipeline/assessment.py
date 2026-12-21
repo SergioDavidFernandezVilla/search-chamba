@@ -1,10 +1,12 @@
 """Deterministic checks shared by evaluation, retries and the dashboard."""
 
 import re
+import sqlite3
 from datetime import UTC, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+from yaml import YAMLError
 
 from . import taxonomy
 
@@ -24,6 +26,7 @@ TECH = taxonomy.tech_pattern()
 SEP = r"(?:\s*(?:and/or|/|\bor\b|\bo\b)\s*)"
 GROUP = re.compile(r"(?<!\w)" + TECH + "(?:" + SEP + TECH + r")*(?!\w)", re.I)
 ALIASES = taxonomy.aliases()
+_UNSPECIFIED_REVISION = object()
 
 
 def versionless(text):
@@ -51,14 +54,20 @@ def technologies(text):
         yield {ALIASES.get(term, term) for term in re.split(SEP, group.group().casefold())}
 
 
-def audit(requirements, sources, verified_ids, profile=None):
-    checked = []
+def requirement_companions(requirements):
+    """Same quoted-clause context for automatic and manual evidence verification."""
     companions = {}
     for item in requirements:
         citation = " ".join(item.quote.split())
         groups = list(technologies(item.name))
         if len(groups) == 1 and len(groups[0]) == 1 and item.kind != "contract":
             companions.setdefault((citation, item.kind), set()).update(groups[0])
+    return companions
+
+
+def audit(requirements, sources, verified_ids, profile=None):
+    checked = []
+    companions = requirement_companions(requirements)
     for req in requirements:
         entry = req.model_dump()
         entry["keywords"] = [
@@ -109,12 +118,17 @@ def assessment(analysis):
         for r in critical
         if r["status"] == "unknown" or (r["kind"] == "contract" and r["status"] != "missing" and not r.get("reviewed_at"))
     ]
+    unknown.extend(r["name"] + " · Override manual sin acreditación semántica" for r in critical if r.get("manual_override"))
+    if (analysis.get("ats3") or {}).get("unreviewed"):
+        from .ats_inventory import pending_mandatory_terms
+
+        unknown.extend(pending_mandatory_terms(analysis))
     if not requirements:
         unknown.append("Sin evaluación detallada de requisitos")
     technical = [r for r in requirements if r["kind"] != "contract"]
     weights = {"mandatory": 4, "preferred": 2, "learnable": 1}
     total = sum(weights.get(r["kind"], 1) for r in technical)
-    supported = sum(weights.get(r["kind"], 1) for r in technical if r["status"] in ("met", "equivalent"))
+    supported = sum(weights.get(r["kind"], 1) for r in technical if r["status"] in ("met", "equivalent") and not r.get("manual_override"))
     return {
         "blockers": list(dict.fromkeys(missing)),
         "pending": list(dict.fromkeys(unknown)),
@@ -145,10 +159,10 @@ def fit_metrics(score, analysis, coverage=None):
     )
 
 
-def outdated(analysis, profile_revision=None):
+def outdated(analysis, profile_revision=_UNSPECIFIED_REVISION):
     from backend.history import VERSION
 
-    if profile_revision is not None and analysis.get("profile_revision") != profile_revision:
+    if profile_revision is None or (profile_revision is not _UNSPECIFIED_REVISION and analysis.get("profile_revision") != profile_revision):
         return True
     return not isinstance(analysis.get("requirements"), list) or analysis.get("algorithm") != VERSION
 
@@ -181,14 +195,16 @@ def current_revision():
     try:
         profile = load_profile() if callable(load_profile) else None
         return fingerprint(profile) if hasattr(profile, "model_dump") else None
-    except (OSError, ValueError):
+    except (OSError, ValueError, YAMLError, sqlite3.Error):
         return None
 
 
-def priority(job, analysis, threshold, now=None, revision=None):
+def priority(job, analysis, threshold, now=None, revision=_UNSPECIFIED_REVISION):
     result = assessment(analysis)
     decision = result["decision"]
-    if job.get("status") in ("scored", "ready_for_review") and outdated(analysis, revision):
+    # Omitted revision is reserved for historical/internal projections; explicit None is unverifiable.
+    invalid_revision = outdated(analysis, revision)
+    if job.get("status") in ("scored", "ready_for_review") and invalid_revision:
         decision = "blocked" if job.get("remote_eligible") == "incompatible" else "review"
         result.update(needs_reevaluation=True, blockers=[], pending=["Evaluación anterior. Reevalúa antes de preparar el CV."])
     elif job.get("remote_eligible") == "incompatible":
