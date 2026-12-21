@@ -7,6 +7,7 @@ const labels: Record<string, string> = {
   unknown: 'Por confirmar',
   equivalent: 'Equivalente',
 }
+type ReviewFeedback = { index: number; message: string; pending?: Record<string, unknown> }
 type ProofGroup = { confidential?: boolean; bullets: { id: string; text: string; verified: boolean }[] }
 type Log = {
   name: string
@@ -42,7 +43,7 @@ export function Review({
   }
   const [log, show] = useState<Log[]>()
   const [error, fail] = useState(false)
-  const [feedback, setFeedback] = useState<{ index: number; message: string; pending?: Record<string, unknown> }>()
+  const [feedback, setFeedback] = useState<ReviewFeedback>()
   async function submit(index: number, values: Record<string, unknown>) {
     setFeedback(undefined)
     try {
@@ -131,7 +132,8 @@ export function Review({
                     <form
                       onSubmit={(e) => {
                         e.preventDefault()
-                        const input = e.currentTarget.elements.namedItem('override_reason') as HTMLInputElement
+                        const input = e.currentTarget.elements.namedItem('override_reason')
+                        if (!(input instanceof HTMLInputElement)) return
                         const reason = input.value.trim()
                         if (!reason) {
                           input.setCustomValidity('Escribe un motivo para confirmar el override.')

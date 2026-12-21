@@ -76,6 +76,7 @@ class OptimizerTests(unittest.TestCase):
         complete = priority(job, dict(requirements=[row]), 75)
         self.assertEqual((complete["initial_fit_score"], complete["verified_coverage"], complete["evidence_adjusted_fit"]), (100, 100, 100))
         self.assertEqual(complete["decision"], "clear")
+
     def test_stale_metrics_preserve_history(self):
         job = dict(match_score=100, remote_eligible="confirmed")
         row = requirement("Rust", "b")
@@ -116,11 +117,11 @@ class DocumentTests(unittest.TestCase):
     def test_redacted_packet_local_wording(self):
         from backend.pipeline.privacy import redact, sensitive_names
 
-        self.profile.experiences[0].company = "Example Corp."
+        self.profile.experiences[0].company = "Example Corp"
         text = "Implemented Rust API for Example Corp."
         self.bullet.text = text
         packet = json.dumps({"achievements": [redact(text, sensitive_names(self.profile))]})
-        self.assertIn("[omitido]", packet)
+        self.assertEqual(json.loads(packet)["achievements"], ["Implemented Rust API for [omitido]."])
         self.assertNotIn("Example Corp.", packet)
         result = check_pdf(pdf_bytes(text), self.job, [self.row], self.profile, [self.bullet.id], packet=packet, local_achievements=[text])
         self.assertEqual(result["errors"], [])
