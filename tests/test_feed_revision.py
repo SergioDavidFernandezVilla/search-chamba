@@ -26,7 +26,9 @@ class FeedRevision(IsolatedAsyncioTestCase):
         self.assertEqual(db.execute("SELECT job_id,state FROM vacancy_checks").fetchone(), (42, "unknown"))
 
     def test_revision_invalidates_rank(self):
-        raw = json.dumps(dict(algorithm=VERSION, profile_revision="old", requirements=[dict(name="Python", kind="mandatory", status="met")]))
+        raw = json.dumps(
+            dict(algorithm=VERSION, profile_revision="old", requirements=[dict(name="Python", kind="mandatory", status="met")])
+        )
         args = (90, "confirmed", None, None, raw, "scored", datetime.now(UTC), 75)
         self.assertEqual(queue_rank(*args, "old")[1], "clear")
         self.assertEqual(queue_rank(*args, "new"), (None, "review"))
