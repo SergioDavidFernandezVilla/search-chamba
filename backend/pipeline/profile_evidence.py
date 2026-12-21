@@ -197,8 +197,10 @@ def tenure(quote, match, profile, facts, technologies, today, *, metadata=None):
                         if not required[0] & terms or terms - required[0]:
                             continue
                         duration = RANGE.search(claim)
-                        if duration and not duration[2] and re.search(
-                            r"\b(?:for|durante|por)\s+\d+|\b\d+\+?\s*(?:years?|anos?)\s+(?:of|de)\b", claim
+                        if (
+                            duration
+                            and not duration[2]
+                            and re.search(r"\b(?:for|durante|por)\s+\d+|\b\d+\+?\s*(?:years?|anos?)\s+(?:of|de)\b", claim)
                         ):
                             durations.append((min(len(span), int(duration[1]) * 12), bullet.id))
             else:
@@ -274,9 +276,7 @@ def enrich(entry, profile, facts, technologies, today=None):
     source = "education"
     if result is not None and (list(technologies(entry["name"])) or list(technologies(quote))):
         # A mixed clause requires independent proof of each component.
-        technical_ids, _ = verify(
-            SimpleNamespace(name=entry["name"], quote=entry["quote"]), entry["evidence_ids"], facts, technologies
-        )
+        technical_ids, _ = verify(SimpleNamespace(name=entry["name"], quote=entry["quote"]), entry["evidence_ids"], facts, technologies)
         if result[0] in ("met", "equivalent") and technical_ids:
             result = (result[0], technical_ids, result[2] + " Tecnologías acreditadas por evidencia independiente.")
         else:
