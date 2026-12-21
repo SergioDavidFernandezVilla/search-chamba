@@ -25,16 +25,19 @@ def pdf_bytes(*lines):
 
 
 def requirement(name, key):
-    return dict(name=name, quote=f"{name} required", quote_verified=True, evidence_ids=[key],
-                kind="mandatory", status="met", explanation="Verified")
+    return dict(
+        name=name, quote=f"{name} required", quote_verified=True, evidence_ids=[key], kind="mandatory", status="met", explanation="Verified"
+    )
 
 
 class OptimizerTests(unittest.TestCase):
     def test_reserve_rare_requirement_before_cutoff(self):
         texts = {f"p{i:02}": f"Python API {i}" for i in range(64)}
         texts["rust"] = "Implemented a Rust service for low-latency processing"
-        rows = [dict(kind="mandatory", quote_verified=True, evidence_ids=list(texts)[:-1]),
-                dict(kind="mandatory", quote_verified=True, evidence_ids=["rust"])]
+        rows = [
+            dict(kind="mandatory", quote_verified=True, evidence_ids=list(texts)[:-1]),
+            dict(kind="mandatory", quote_verified=True, evidence_ids=["rust"]),
+        ]
         plans = combinations(texts, rows, ["Python", "Rust"], str.__contains__, 2, 100)
         self.assertTrue(any("rust" in plan and len(plan) == 2 for plan in plans))
         self.assertEqual(plans, combinations(dict(reversed(list(texts.items()))), rows, ["Python", "Rust"], str.__contains__, 2, 100))
@@ -42,10 +45,7 @@ class OptimizerTests(unittest.TestCase):
     def test_more_mandatory_requirements_than_slots(self):
         texts = {f"m{i:02}": f"Mandatory {i}" for i in range(70)}
         texts["preferred"] = "Preferred"
-        rows = [
-            dict(kind="mandatory" if key != "preferred" else "preferred", quote_verified=True, evidence_ids=[key])
-            for key in texts
-        ]
+        rows = [dict(kind="mandatory" if key != "preferred" else "preferred", quote_verified=True, evidence_ids=[key]) for key in texts]
         plans = combinations(texts, rows, [], str.__contains__, 1, 100, width=100)
         self.assertEqual(len(plans), 64)
         self.assertNotIn(["preferred"], plans)
@@ -118,21 +118,30 @@ class DocumentTests(unittest.TestCase):
                 migrations.migrate(db)
                 db.execute("INSERT INTO companies VALUES(1,'Example','lever','example',1,NULL)")
                 data = json.dumps({"requirements": [self.row]})
-                db.execute("""INSERT INTO jobs(id,company_id,external_id,title,location,url,description,content_hash,
+                db.execute(
+                    """INSERT INTO jobs(id,company_id,external_id,title,location,url,description,content_hash,
                     first_seen_at,status,match_score,remote_eligible,llm_rationale_json)
                     VALUES(1,1,'1','Backend Engineer','Mexico','https://example.org','Rust required',
-                    'hash','now','scored',100,'confirmed',?)""", (data,))
+                    'hash','now','scored',100,'confirmed',?)""",
+                    (data,),
+                )
                 rev = revision(dict(db.execute("SELECT * FROM jobs WHERE id=1").fetchone()), self.profile)
                 for version, pdf in enumerate((self.bad, self.good), 1):
-                    db.execute("INSERT INTO cv_versions(id,job_id,content_hash,pdf_sha256,pdf_bytes) VALUES(?,1,'hash',?,?)",
-                               (version, sha256(pdf).hexdigest(), pdf))
-                    db.execute("INSERT INTO tailored_cv_reports(version_id,revision,report) VALUES(?,?,?)",
-                               (version, rev, json.dumps({"bullet_ids": [self.bullet.id], "skills": ["Rust"]})))
+                    db.execute(
+                        "INSERT INTO cv_versions(id,job_id,content_hash,pdf_sha256,pdf_bytes) VALUES(?,1,'hash',?,?)",
+                        (version, sha256(pdf).hexdigest(), pdf),
+                    )
+                    db.execute(
+                        "INSERT INTO tailored_cv_reports(version_id,revision,report) VALUES(?,?,?)",
+                        (version, rev, json.dumps({"bullet_ids": [self.bullet.id], "skills": ["Rust"]})),
+                    )
             output = Path(tmp) / "resumes"
-            with (patch.object(jobs, "connect", side_effect=connect),
-                  patch.object(jobs.cfg, "resumes_output_dir", output),
-                  patch("backend.profile.load_profile", return_value=self.profile),
-                  patch.object(jobs, "detail", return_value={})):
+            with (
+                patch.object(jobs, "connect", side_effect=connect),
+                patch.object(jobs.cfg, "resumes_output_dir", output),
+                patch("backend.profile.load_profile", return_value=self.profile),
+                patch.object(jobs, "detail", return_value={}),
+            ):
                 with self.assertRaises(HTTPException) as rejected:
                     jobs.promote_version(1, 1)
                 self.assertEqual(rejected.exception.status_code, 409)

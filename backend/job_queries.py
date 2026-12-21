@@ -289,8 +289,18 @@ def screen_jobs(view):
             data["analysis"] = {
                 k: analysis[k]
                 for k in (
-                    "visible_floor", "review_floor", "track", "decision", "priority", "pending", "strategy",
-                    "initial_fit_score", "verified_coverage", "evidence_adjusted_fit", "document_quality_score", "requires_review",
+                    "visible_floor",
+                    "review_floor",
+                    "track",
+                    "decision",
+                    "priority",
+                    "pending",
+                    "strategy",
+                    "initial_fit_score",
+                    "verified_coverage",
+                    "evidence_adjusted_fit",
+                    "document_quality_score",
+                    "requires_review",
                 )
                 if k in analysis
             }

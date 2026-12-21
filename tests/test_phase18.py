@@ -71,8 +71,15 @@ class Preflight(unittest.IsolatedAsyncioTestCase):
     def test_rust_omitted_in_actual_document(self):
         self.profile.experiences[0].bullets[0].text = "Implemented a Rust service."
         self.analysis["requirements"] = [
-            dict(name="Rust", kind="mandatory", status="met", quote="Rust required", quote_verified=True,
-                 evidence_ids=["b"], explanation="Verified")
+            dict(
+                name="Rust",
+                kind="mandatory",
+                status="met",
+                quote="Rust required",
+                quote_verified=True,
+                evidence_ids=["b"],
+                explanation="Verified",
+            )
         ]
         self.analysis["cv_report"]["narrative"]["sources"] = {"b": narrative.fingerprints(self.profile)["b"]}
         self.profile.education = ""

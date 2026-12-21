@@ -91,7 +91,8 @@ def check_pdf(pdf, job, requirements, profile, selected, *, packet=None):
                 ids = ["education"]
         else:
             ids = [
-                k for k in ids
+                k
+                for k in ids
                 if r.get("quote_verified") is not False
                 and r["status"] in ("met", "equivalent")
                 and compact(originals[k]) == compact(visible[k])
