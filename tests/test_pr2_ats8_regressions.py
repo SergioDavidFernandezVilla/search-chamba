@@ -76,7 +76,9 @@ class OptimizerTests(unittest.TestCase):
         complete = priority(job, dict(requirements=[row]), 75)
         self.assertEqual((complete["initial_fit_score"], complete["verified_coverage"], complete["evidence_adjusted_fit"]), (100, 100, 100))
         self.assertEqual(complete["decision"], "clear")
-        stale = priority(dict(job, status="scored"), dict(requirements=[row], algorithm=VERSION, profile_revision="old"), 75, revision="new")
+        stale = priority(
+            dict(job, status="scored"), dict(requirements=[row], algorithm=VERSION, profile_revision="old"), 75, revision="new"
+        )
         self.assertTrue(stale["needs_reevaluation"])
         self.assertIsNone(stale["priority"])
         self.assertIsNone(stale["verified_coverage"])
@@ -193,7 +195,6 @@ class DocumentTests(unittest.TestCase):
                     self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
                 self.assertEqual((output / "1.pdf").read_bytes(), self.good)
 
-
     def test_manual_override_and_confidential(self):
         from backend import migrations
         from backend.pipeline.review import Review, revision
@@ -213,9 +214,12 @@ class DocumentTests(unittest.TestCase):
             with closing(connect()) as db, db:
                 migrations.migrate(db)
                 db.execute("INSERT INTO companies VALUES(1,'Example','lever','example',1,NULL)")
-                db.execute("""INSERT INTO jobs(id,company_id,external_id,title,location,url,description,content_hash,
+                db.execute(
+                    """INSERT INTO jobs(id,company_id,external_id,title,location,url,description,content_hash,
                     first_seen_at,status,match_score,remote_eligible,llm_rationale_json)
-                    VALUES(1,1,'1','Engineer','Mexico','https://example.org','Rust required','hash','now','scored',100,'confirmed',?)""", (data,))
+                    VALUES(1,1,'1','Engineer','Mexico','https://example.org','Rust required','hash','now','scored',100,'confirmed',?)""",
+                    (data,),
+                )
             change = Review(index=0, revision=revision("hash", data), decision="met", evidence_id=self.bullet.id, reason="Manual")
             with patch.object(router, "connect", connect), patch.object(router, "load_profile", return_value=self.profile):
                 with self.assertRaises(HTTPException) as mismatch:

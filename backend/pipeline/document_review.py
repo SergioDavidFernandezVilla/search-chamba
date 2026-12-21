@@ -143,7 +143,9 @@ def validate_ready(job, analysis, profile, threshold, pdf, selected, *, packet=N
         warnings.append("Confirma que el puesto admite trabajo desde México.")
     decision = assessment(analysis)
     if decision["decision"] != "clear":
-        errors.append("Resuelve los requisitos críticos o contractuales en Análisis: " + ", ".join(decision["blockers"] + decision["pending"]))
+        errors.append(
+            "Resuelve los requisitos críticos o contractuales en Análisis: " + ", ".join(decision["blockers"] + decision["pending"])
+        )
     matrix = []
     if pdf is None:
         errors.append("Regenera el PDF de una página y valida su contenido.")
