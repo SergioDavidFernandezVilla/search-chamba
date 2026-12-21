@@ -94,17 +94,42 @@ class Protocol(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(tool.annotations.read_only_hint)
             self.assertFalse(tool.annotations.destructive_hint)
             self.assertFalse(tool.annotations.open_world_hint)
+        metric_fields = {
+            "initial_fit_score",
+            "verified_coverage",
+            "evidence_adjusted_fit",
+            "historical_verified_coverage",
+            "historical_evidence_adjusted_fit",
+            "needs_reevaluation",
+            "document_quality_score",
+            "priority",
+        }
+
+        def serialized_metrics(result):
+            self.assertFalse(result.is_error)
+            payload = result.structured_content
+            self.assertEqual(json.loads(result.content[0].text), payload)
+            for item in payload.get("items", [payload]):
+                self.assertTrue(metric_fields <= item.keys(), item)
+            return payload
+
         results = {}
         for name, params in CALLS.items():
             result = await client.call_tool(name, params)
             self.assertFalse(result.is_error, (name, result.content))
             for value in ("SECRET_INTERNAL", "a@example.org", "/private", str(self.file)):
                 self.assertNotIn(value, result.model_dump_json())
-            results[name] = result.structured_content
+            if name in ("search_jobs", "get_job_details", "get_daily_priorities", "explain_match", "compare_jobs"):
+                results[name] = serialized_metrics(result)
+            else:
+                results[name] = result.structured_content
         self.assertEqual(results["search_jobs"]["next_offset"], 1)
         self.assertEqual(results["get_job_details"]["score"], 90)
-        for key in ("initial_fit_score", "verified_coverage", "evidence_adjusted_fit", "document_quality_score", "needs_reevaluation"):
-            self.assertIn(key, results["get_job_details"])
+        self.assertEqual(results["get_job_details"]["initial_fit_score"], 90)
+        self.assertEqual(results["get_job_details"]["verified_coverage"], 0)
+        self.assertEqual(results["get_job_details"]["evidence_adjusted_fit"], 0)
+        self.assertIsNone(results["get_job_details"]["historical_verified_coverage"])
+        self.assertFalse(results["get_job_details"]["needs_reevaluation"])
         self.assertEqual(results["get_daily_priorities"]["items"][0]["id"], 1)
         self.assertEqual(results["explain_match"]["components"]["core_stack_match"], 32)
         self.assertEqual(len(results["compare_jobs"]["items"]), 2)
@@ -123,6 +148,28 @@ class Protocol(unittest.IsolatedAsyncioTestCase):
             self.assertTrue((await client.call_tool(name, args)).is_error)
         missing = await client.call_tool("get_job_details", {"job_id": 999})
         self.assertIn("no está disponible", missing.content[0].text)
+        # Change the actual SQLite evaluation, then cross the same protocol boundary again.
+        db = sqlite3.connect(self.file)
+        with db:
+            raw = json.loads(db.execute("SELECT llm_rationale_json FROM jobs WHERE id=1").fetchone()[0])
+            raw["profile_revision"] = "obsolete"
+            raw["cv_report"] = {"ats": {"readability": 85}}
+            db.execute("UPDATE jobs SET llm_rationale_json=? WHERE id=1", (json.dumps(raw),))
+        db.close()
+        for name, args in (
+            ("get_job_details", {"job_id": 1}),
+            ("explain_match", {"job_id": 1}),
+            ("compare_jobs", {"job_ids": [1, 2]}),
+        ):
+            payload = serialized_metrics(await client.call_tool(name, args))
+            stale = payload["items"][0] if name == "compare_jobs" else payload
+            self.assertTrue(stale["needs_reevaluation"])
+            self.assertIsNone(stale["priority"])
+            self.assertIsNone(stale["verified_coverage"])
+            self.assertIsNone(stale["evidence_adjusted_fit"])
+            self.assertEqual(stale["historical_verified_coverage"], 0)
+            self.assertEqual(stale["historical_evidence_adjusted_fit"], 0)
+            self.assertEqual(stale["document_quality_score"], 85)
 
     async def test_stdio(self):
         async with mcp_client.session() as client:

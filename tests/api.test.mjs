@@ -21,3 +21,14 @@ test('Error de conexión explicado',async t=>{
   t.mock.method(globalThis,'fetch',async ()=>{throw new TypeError('network')})
   await assert.rejects(request('/jobs'), /API local/)
 })
+
+test('Solo el aviso semántico estructurado permite confirmar un override', async t => {
+  for (const code of ['semantic_mismatch', 'invalid_evidence']) {
+    t.mock.method(globalThis, 'fetch', async () => new Response(
+      JSON.stringify({detail: {code, message: 'Aviso del backend'}}), {status: 422}
+    ))
+    await assert.rejects(request('/jobs/1/review', 'POST', {}), error =>
+      error instanceof ApiError && error.code === code && error.message === 'Aviso del backend')
+    t.mock.restoreAll()
+  }
+})

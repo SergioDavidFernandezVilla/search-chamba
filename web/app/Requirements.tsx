@@ -1,3 +1,5 @@
+import { fitLabels } from './fitMetrics'
+
 const relations: Record<string, string> = {
   concept: 'Concepto relacionado',
   technology: 'Tecnología compatible',
@@ -53,39 +55,31 @@ export type Assessment = {
 }
 
 export function FitSummary({ a, score }: { a: Assessment; score: number | null }) {
-  const initial = a.initial_fit_score ?? score
-  const verified = a.verified_coverage === undefined ? a.coverage : a.verified_coverage
-  if (a.needs_reevaluation) {
-    return (
-      <span className="flex flex-col gap-1">
-        <small>Afinidad inicial {initial ?? '—'}/100</small>
-        <small className="flags">Pendiente de revalidación</small>
-      </span>
-    )
-  }
+  const labels = fitLabels(a, score)
   return (
     <span className="flex flex-col gap-1">
-      <small>Afinidad inicial {initial ?? '—'}/100</small>
-      <small>Cobertura verificada {verified == null ? '—' : verified + '%'}</small>
-      <small>Afinidad ajustada {a.evidence_adjusted_fit ?? '—'}/100</small>
-      {initial != null && initial >= 75 && (verified == null || verified < 50) && (
-        <small className="flags">Afinidad alta, evidencia insuficiente</small>
-      )}
+      <small>Afinidad inicial {labels.initial}</small>
+      <small className={a.needs_reevaluation ? 'flags' : undefined}>
+        Cobertura verificada · {labels.coverage}
+      </small>
+      <small>Afinidad ajustada · {labels.adjusted}</small>
+      {labels.historical && <small>{labels.historical}</small>}
+      {labels.warning && <small className="flags">Afinidad alta, evidencia insuficiente</small>}
     </span>
   )
 }
 
 export function Requirements({ a }: { a: Assessment }) {
   if (!a.decision) return null
-  const coverage = a.coverage == null ? 'Sin datos' : a.coverage + '%'
-  const coverageLabel = a.needs_reevaluation ? 'Pendiente de revalidación' : coverage
+  const labels = fitLabels(a, null)
   return (
     <div className="requirements">
       <h3>
         {decisions[a.decision]}
         {a.priority != null && ' · Prioridad ' + a.priority + '/100'}
       </h3>
-      <p>Cobertura técnica con evidencia · {coverageLabel}</p>
+      <p>Cobertura técnica con evidencia · {labels.coverage}</p>
+      {labels.historical && <p>{labels.historical}</p>}
       {!!a.blockers?.length && <p className="flags">Impedimentos · {a.blockers.join(' · ')}</p>}
       {!!a.pending?.length && <p>Por verificar · {a.pending.join(' · ')}</p>}
       {a.decision === 'below' && <p>Se requieren {a.threshold} puntos de afinidad.</p>}

@@ -392,6 +392,68 @@ def main():
         click("Completar")
         expect(page.locator(".timeline")).to_contain_text("Acción completada")
         assert not errors, errors
+
+        # Exercise actual review HTTP errors and explicit confirmation in the UI.
+        import yaml
+
+        from backend.dynamic import fingerprint
+        from backend.profile import Profile
+
+        with closing(database(db_path)) as db, db:
+            raw = dict(
+                algorithm=history.VERSION,
+                profile_revision="old",
+                requirements=[
+                    dict(
+                        name="Rust",
+                        kind="mandatory",
+                        quote="Rust required",
+                        quote_verified=True,
+                        status="unknown",
+                        explanation="Sin evidencia",
+                        evidence_ids=[],
+                    )
+                ],
+            )
+            db.execute(
+                "UPDATE jobs SET status='scored',match_score=100,remote_eligible='confirmed',description=?,llm_rationale_json=? WHERE id=1",
+                ("Rust required", json.dumps(raw)),
+            )
+        review_page = browser.new_page(viewport={"width": 1440, "height": 950})
+        review_errors = []
+        review_page.on("pageerror", lambda err: review_errors.append(str(err)))
+        review_page.goto("http://127.0.0.1:3000/jobs?job=1", wait_until="networkidle")
+        detail = review_page.locator(".detail")
+        expect(detail).to_contain_text("Pendiente de revalidación")
+        expect(detail).to_contain_text("Cobertura histórica 0%")
+        expect(detail).to_contain_text("Conformidad documental")
+        with closing(database(db_path)) as db, db:
+            raw["profile_revision"] = fingerprint(Profile.model_validate(yaml.safe_load(profile.read_text(encoding="utf8"))))
+            db.execute("UPDATE jobs SET llm_rationale_json=? WHERE id=1", (json.dumps(raw),))
+        review_page.reload(wait_until="networkidle")
+        manual = detail.locator(".local-review").filter(has_text="Revisión manual e historial")
+        manual.get_by_text("Revisión manual e historial", exact=True).click()
+        manual.get_by_text("Rust · Por confirmar", exact=True).click()
+        manual.get_by_label("Decisión").select_option("met")
+        manual.get_by_label("Motivo local").fill("Verificación local")
+        override = manual.get_by_role("button", name="Confirmar pese a discrepancia semántica")
+        expect(override).to_have_count(0)
+        manual.get_by_role("button", name="Registrar revisión").click()
+        expect(manual.get_by_role("alert")).to_contain_text("no existe, no está verificado")
+        expect(override).to_have_count(0)
+        manual.get_by_label("Logro verificado para confirmar").select_option("exp_acme_b1")
+        manual.get_by_role("button", name="Registrar revisión").click()
+        expect(manual.get_by_role("alert")).to_contain_text("no acredita el requisito")
+        expect(override).to_be_visible()
+        manual.get_by_label("Motivo del override").fill("   ")
+        override.click()
+        expect(override).to_be_visible()
+        manual.get_by_label("Motivo del override").fill("Confirmado manualmente por el candidato")
+        override.click()
+        expect(review_page.get_by_text("Decisión guardada.", exact=False)).to_be_visible()
+        with closing(database(db_path)) as db:
+            assert "Override manual" in db.execute("SELECT reason FROM requirement_reviews WHERE job_id=1").fetchone()[0]
+        assert not review_errors, review_errors
         print("E2E OK")
 
 

@@ -6,9 +6,11 @@ export function errorMessage(error: unknown) {
 
 export class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  code?: string
+  constructor(status: number, message: string, code?: string) {
     super(message)
     this.status = status
+    this.code = code
   }
 }
 
@@ -49,6 +51,7 @@ export async function request<T = any>(
           : res.status === 422
             ? 'Revisa los datos e inténtalo de nuevo.'
             : 'Error de la API local (HTTP ' + res.status + ').',
+      typeof detail?.code === 'string' ? detail.code : undefined,
     )
   }
   return body

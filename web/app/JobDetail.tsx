@@ -25,6 +25,7 @@ import { Brand, age, atsOptions } from './QueueRows'
 import { FitSummary, Requirements } from './Requirements'
 import { StrategyReport } from './Strategy'
 import { request } from './api'
+import { documentConformity } from './fitMetrics'
 import type { Detail, Job } from './jobTypes'
 import type { Activity } from './workspace'
 import { bands, geo, tracks } from './workspaceLabels'
@@ -53,7 +54,7 @@ type Props = {
   reloadQueue: () => void
   refresh: () => Promise<void>
   save: (status: string) => void
-  action: (fn: () => Promise<void>) => Promise<void>
+  action: (fn: () => Promise<void>, propagate?: boolean) => Promise<void>
   tell: (message: string) => void
   problem: (error: unknown) => void
 }
@@ -208,8 +209,11 @@ export function JobDetail({
                 <div className="metrics">
                   <div>
                     <FitSummary a={d.analysis} score={d.match_score} />
-                    <small title="Integridad, legibilidad y extensión; no calidad narrativa ni probabilidad de superar un ATS externo.">
-                      Conformidad documental {d.analysis.document_quality_score ?? '—'}/100
+                    <small title={documentConformity.description}>
+                      {documentConformity.label}{' '}
+                      {d.analysis.document_quality_score == null
+                        ? 'Sin documento evaluado'
+                        : d.analysis.document_quality_score + '/100'}
                     </small>
                   </div>
                   <div>
@@ -267,7 +271,7 @@ export function JobDetail({
                 <Evaluations key={d.revision} id={d.id} />
                 <Requirements a={d.analysis} />
                 <Review
-                  key={d.revision}
+                  key={d.id + '-' + d.revision}
                   job={d}
                   request={request}
                   busy={occupied}
@@ -277,7 +281,7 @@ export function JobDetail({
                       clearDecision()
                       await refresh()
                       tell('Decisión guardada. El próximo ciclo procesará las vacantes aptas.')
-                    })
+                    }, true)
                   }
                 />
                 {!!d.analysis.cv_report?.errors.length && <CVReport report={d.analysis.cv_report} />}

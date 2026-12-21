@@ -42,7 +42,13 @@ def resolve(db, job_id, change, verified):
     override = False
     if r["kind"] == "mandatory" and change.decision == "met":
         if change.evidence_id.strip() not in verified:
-            raise HTTPException(422, "Indica el ID de un logro verificado del perfil.")
+            raise HTTPException(
+                422,
+                detail={
+                    "code": "invalid_evidence",
+                    "message": "El logro no existe, no está verificado o pertenece a un proyecto confidencial.",
+                },
+            )
         ids = [change.evidence_id.strip()]
         req = Requirement.model_validate(
             {**{"explanation": "", "evidence_ids": []}, **{k: r[k] for k in Requirement.model_fields if k in r}}

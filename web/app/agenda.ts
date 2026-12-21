@@ -26,6 +26,8 @@ export type DailyJob = {
     initial_fit_score?: number | null
     verified_coverage?: number | null
     evidence_adjusted_fit?: number | null
+    historical_verified_coverage?: number | null
+    historical_evidence_adjusted_fit?: number | null
     document_quality_score?: number | null
     visible_floor?: number
     review_floor?: number

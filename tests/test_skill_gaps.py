@@ -65,10 +65,19 @@ class SkillGapTests(unittest.TestCase):
             )
             db.execute("INSERT INTO vacancy_checks VALUES(?,?)", (i, "closed" if i == 3 else "active"))
         db.execute("INSERT INTO applications VALUES(4,'sent')")
-        state = db.total_changes
+        self.db = db
         self.d = gaps.snapshot(db, "current")
-        self.assertFalse(any(j["active"] for j in gaps.snapshot(db, "new")["jobs"]))
-        self.assertEqual(state, db.total_changes)
+
+    def test_profile_revision_excludes_active_gaps_without_erasing_history(self):
+        state = self.db.total_changes
+        before = self.db.execute("SELECT id,llm_rationale_json FROM jobs ORDER BY id").fetchall()
+        self.assertEqual(gaps.simulate(self.d, profile())["cohort"], 2)
+        stale = gaps.snapshot(self.db, "new")
+        self.assertFalse(any(j["active"] for j in stale["jobs"]))
+        self.assertEqual(gaps.simulate(stale, profile())["cohort"], 0)
+        self.assertEqual(gaps.simulate(stale, profile(), scope="evaluated")["cohort"], 4)
+        self.assertEqual(before, self.db.execute("SELECT id,llm_rationale_json FROM jobs ORDER BY id").fetchall())
+        self.assertEqual(state, self.db.total_changes)
 
     def test_workflow_target_is_partial_cloud_evidence(self):
         p = profile()
