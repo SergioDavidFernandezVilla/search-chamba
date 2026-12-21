@@ -114,7 +114,7 @@ class LocalTests(unittest.TestCase):
         with self.assertRaises(HTTPException), self.db as db:
             resolve(db, 1, self.change(raw, evidence_id="X"), {"A"})
         with self.db as db:
-            result = resolve(db, 1, self.change(raw, evidence_id="A"), {"A"})
+            result = resolve(db, 1, self.change(raw, evidence_id="A"), {"A": "UTC Hours"})
         self.assertEqual(result["decision"], "blocked")
 
     def test_original_survives_changes(self):

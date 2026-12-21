@@ -38,10 +38,16 @@ def review_log(id: int):
 def review_requirement(id: int, body: review.Review):
     if state["running"] or state["browser"]:
         raise HTTPException(409, "Espera a que termine el ciclo actual.")
-    verified = set()
+    verified: dict[str, str] = {}
     if body.decision == "met" and body.evidence_id.strip():
         profile = load_profile()
-        verified = {b.id for g in profile.experiences + profile.projects for b in g.bullets if b.verified}
+        verified = {
+            b.id: b.text
+            for g in profile.experiences + profile.projects
+            if not getattr(g, "confidential", False)
+            for b in g.bullets
+            if b.verified
+        }
     with closing(connect()) as db, db:
         return review.resolve(db, id, body, verified)
 

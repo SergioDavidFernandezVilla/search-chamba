@@ -127,8 +127,9 @@ def promote_version(id: int, version: int):
     with closing(connect()) as db, db:
         db.execute("BEGIN IMMEDIATE")
         job = db.execute(
-            """SELECT j.id,j.status,j.content_hash,j.llm_rationale_json,coalesce(v.state,'unknown') availability,
-               a.submitted_at FROM jobs j LEFT JOIN vacancy_checks v ON v.job_id=j.id
+            """SELECT j.*,coalesce(v.state,'unknown') availability,c.active,
+               EXISTS(SELECT 1 FROM jobs s WHERE s.duplicate_of=j.id AND s.status='submitted') sent_copy,
+               a.submitted_at FROM jobs j JOIN companies c ON c.id=j.company_id LEFT JOIN vacancy_checks v ON v.job_id=j.id
                LEFT JOIN applications a ON a.job_id=j.id WHERE j.id=?""",
             (id,),
         ).fetchone()
@@ -171,20 +172,20 @@ def promote_version(id: int, version: int):
             raise HTTPException(409, "Cambió el perfil maestro. Regenera esta versión antes de promoverla.")
         cv_email = identities.resolve(db, id, profile.personal.get("email", ""))["cv"]
         analysis = json.loads(job["llm_rationale_json"] or "{}")
-        from backend.pipeline.assessment import assessment
-        from backend.pipeline.document_review import check_pdf
+        from backend.pipeline.document_review import validate_ready
 
-        try:
-            document = check_pdf(
-                ver["pdf_bytes"], dict(full_before), analysis.get("requirements") or [], profile, bullet_ids, packet=ver["packet"]
-            )
-        except (ValueError, KeyError, TypeError, AttributeError):
-            raise HTTPException(409, "No se pudieron validar los requisitos vigentes del PDF.") from None
+        document = validate_ready(
+            dict(job),
+            analysis,
+            profile,
+            cfg.min_match_score,
+            ver["pdf_bytes"],
+            bullet_ids,
+            packet=ver["packet"],
+            local_achievements=report.get("local_achievements"),
+        )
         if document["errors"]:
             raise HTTPException(409, " ".join(document["errors"]))
-        decision = assessment(analysis)
-        if decision["decision"] != "clear":
-            raise HTTPException(409, "Requisitos pendientes: " + ", ".join(decision["blockers"] + decision["pending"]))
         matrix = document["matrix"]
         analysis["cv_report"] = dict(
             source="mcp",

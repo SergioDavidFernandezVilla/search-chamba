@@ -44,9 +44,11 @@ export async function request<T = any>(
       res.status,
       typeof detail === 'string'
         ? detail
-        : res.status === 422
-          ? 'Revisa los datos e inténtalo de nuevo.'
-          : 'Error de la API local (HTTP ' + res.status + ').',
+        : typeof detail?.message === 'string'
+          ? detail.message
+          : res.status === 422
+            ? 'Revisa los datos e inténtalo de nuevo.'
+            : 'Error de la API local (HTTP ' + res.status + ').',
     )
   }
   return body

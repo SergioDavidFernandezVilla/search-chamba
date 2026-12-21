@@ -124,7 +124,7 @@ def assessment(analysis):
 
 
 def fit_metrics(score, analysis, coverage=None):
-    """Separate initial fit, verified evidence and document readability."""
+    """Separate initial fit, verified evidence and documentary conformity (integrity, readability, length)."""
     if coverage is None:
         coverage = assessment(analysis)["coverage"]
     report = analysis.get("cv_report") or {}
@@ -133,10 +133,14 @@ def fit_metrics(score, analysis, coverage=None):
         quality = 0
     elif quality is None and report.get("sha256") and report.get("pages") == 1 and report.get("errors") == []:
         quality = 100
+    adjusted = round(score * (coverage or 0) / 100) if score is not None else None
+    stale = bool(analysis.get("needs_reevaluation"))
     return dict(
         initial_fit_score=score,
-        verified_coverage=coverage,
-        evidence_adjusted_fit=round(score * (coverage or 0) / 100) if score is not None else None,
+        verified_coverage=None if stale else coverage,
+        evidence_adjusted_fit=None if stale else adjusted,
+        historical_verified_coverage=coverage if stale else None,
+        historical_evidence_adjusted_fit=adjusted if stale else None,
         document_quality_score=quality,
     )
 
@@ -200,7 +204,7 @@ def priority(job, analysis, threshold, now=None, revision=None):
     value = round(base_score(job["match_score"], result["coverage"]) + freshness)
     return {
         **result,
-        **fit_metrics(job["match_score"], analysis, result["coverage"]),
+        **fit_metrics(job["match_score"], dict(analysis, needs_reevaluation=bool(result.get("needs_reevaluation"))), result["coverage"]),
         "requires_review": decision in ("review", "blocked"),
         "decision": decision,
         "priority": value if prioritize else None,

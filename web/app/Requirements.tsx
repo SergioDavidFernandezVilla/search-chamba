@@ -31,6 +31,8 @@ export type Assessment = {
   initial_fit_score?: number | null
   verified_coverage?: number | null
   evidence_adjusted_fit?: number | null
+  historical_verified_coverage?: number | null
+  historical_evidence_adjusted_fit?: number | null
   document_quality_score?: number | null
   requires_review?: boolean
   threshold?: number
@@ -52,7 +54,11 @@ export type Assessment = {
 
 export function FitSummary({ a, score }: { a: Assessment; score: number | null }) {
   const initial = a.initial_fit_score ?? score
-  const verified = a.verified_coverage ?? a.coverage
+  const verified = a.verified_coverage === undefined ? a.coverage : a.verified_coverage
+  if (a.needs_reevaluation)
+    return (
+      <span className="flags">Afinidad inicial {initial ?? '—'}/100 · Pendiente de revalidación</span>
+    )
   return (
     <span className="flex flex-col gap-1">
       <small>Afinidad inicial {initial ?? '—'}/100</small>
@@ -73,7 +79,7 @@ export function Requirements({ a }: { a: Assessment }) {
         {decisions[a.decision]}
         {a.priority != null && ' · Prioridad ' + a.priority + '/100'}
       </h3>
-      <p>Cobertura técnica con evidencia · {a.coverage == null ? 'Sin datos' : a.coverage + '%'}</p>
+      <p>Cobertura técnica con evidencia · {a.needs_reevaluation ? 'Pendiente de revalidación' : a.coverage == null ? 'Sin datos' : a.coverage + '%'}</p>
       {!!a.blockers?.length && <p className="flags">Impedimentos · {a.blockers.join(' · ')}</p>}
       {!!a.pending?.length && <p>Por verificar · {a.pending.join(' · ')}</p>}
       {a.decision === 'below' && <p>Se requieren {a.threshold} puntos de afinidad.</p>}

@@ -6,9 +6,10 @@ from datetime import UTC, datetime
 from typing import Literal
 
 from fastapi import HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
-from .assessment import assessment, fit_metrics
+from .assessment import Requirement, assessment, fit_metrics, technologies
+from .semantics import verify
 
 
 class Review(BaseModel):
@@ -17,6 +18,8 @@ class Review(BaseModel):
     decision: Literal["met", "missing", "unknown"]
     evidence_id: str = Field(default="", max_length=150)
     reason: str = Field(min_length=1, max_length=500)
+    force_override: StrictBool = False
+    override_reason: str = Field(default="", max_length=500)
 
 
 def revision(content_hash, raw):
@@ -36,17 +39,42 @@ def resolve(db, job_id, change, verified):
     if r["kind"] not in ("mandatory", "contract") or not r.get("quote_verified"):
         raise HTTPException(422, "Se necesita un requisito crítico con cita verificada.")
     ids = []
+    override = False
     if r["kind"] == "mandatory" and change.decision == "met":
         if change.evidence_id.strip() not in verified:
             raise HTTPException(422, "Indica el ID de un logro verificado del perfil.")
         ids = [change.evidence_id.strip()]
+        req = Requirement.model_validate(
+            {**{"explanation": "", "evidence_ids": []}, **{k: r[k] for k in Requirement.model_fields if k in r}}
+        )
+        confirmed, _ = verify(req, ids, verified, technologies)
+        if not confirmed:
+            if not change.force_override or not change.override_reason.strip():
+                raise HTTPException(
+                    422,
+                    detail={
+                        "code": "semantic_mismatch",
+                        "message": "El logro no acredita el requisito según el verificador. Confirma el override y su motivo.",
+                    },
+                )
+            override = True
     when = datetime.now(UTC).isoformat()
     db.execute(
         """INSERT INTO requirement_reviews(job_id,content_hash,requirement_index,name,
         previous_status,decision,evidence_id,reason,reviewed_at) VALUES(?,?,?,?,?,?,?,?,?)""",
-        (job_id, row[0], change.index, r["name"], r["status"], change.decision, ids[0] if ids else None, change.reason.strip(), when),
+        (
+            job_id,
+            row[0],
+            change.index,
+            r["name"],
+            r["status"],
+            change.decision,
+            ids[0] if ids else None,
+            change.reason.strip() + (" | Override manual: " + change.override_reason.strip() if override else ""),
+            when,
+        ),
     )
-    r.update(status=change.decision, evidence_ids=ids, reviewed_at=when)
+    r.update(status=change.decision, evidence_ids=ids, reviewed_at=when, manual_override=override)
     # Remove only the duplicate model label. Other requirements still gate independently.
     gaps = [g for g in data.get("missing_critical_requirements", []) if g.strip().casefold() != r["name"].strip().casefold()]
     data["missing_critical_requirements"] = gaps

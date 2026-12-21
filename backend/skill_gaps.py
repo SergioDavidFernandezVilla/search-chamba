@@ -178,7 +178,10 @@ def demands(quoted, overrides):
     return tuple(result.items())
 
 
-def snapshot(db):
+def snapshot(db, revision=None):
+    from backend.pipeline.assessment import current_revision, outdated
+
+    revision = current_revision() if revision is None else revision
     market = Counter()
     unique = Counter()
     data = []
@@ -210,6 +213,7 @@ def snapshot(db):
         groups = demands(quoted, tuple(sorted((analysis.get("keyword_overrides") or {}).items())))
         active = (
             row["status"] in ("scored", "ready_for_review")
+            and not outdated(analysis, revision)
             and row["state"] == "active"
             and not row["submitted_at"]
             and row["remote_eligible"] in ("confirmed", "likely")

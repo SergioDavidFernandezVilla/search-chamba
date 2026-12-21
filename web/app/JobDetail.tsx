@@ -208,7 +208,9 @@ export function JobDetail({
                 <div className="metrics">
                   <div>
                     <FitSummary a={d.analysis} score={d.match_score} />
-                    <small>Compatibilidad documental {d.analysis.document_quality_score ?? '—'}/100</small>
+                    <small title="Integridad, legibilidad y extensión; no calidad narrativa ni probabilidad de superar un ATS externo.">
+                      Conformidad documental {d.analysis.document_quality_score ?? '—'}/100
+                    </small>
                   </div>
                   <div>
                     <small>Elegibilidad para trabajo remoto</small>

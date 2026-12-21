@@ -1267,10 +1267,21 @@
             "title": "Evidence Id",
             "type": "string"
           },
+          "force_override": {
+            "default": false,
+            "title": "Force Override",
+            "type": "boolean"
+          },
           "index": {
             "minimum": 0.0,
             "title": "Index",
             "type": "integer"
+          },
+          "override_reason": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Override Reason",
+            "type": "string"
           },
           "reason": {
             "maxLength": 500,

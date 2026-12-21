@@ -33,7 +33,9 @@ export function Review({
     try {
       const { profile } = await request('/profile/view', 'POST')
       setFacts(
-        [...profile.experiences, ...profile.projects].flatMap((g) => g.bullets).filter((b) => b.verified),
+        [...profile.experiences, ...profile.projects.filter((g) => !g.confidential)]
+          .flatMap((g) => g.bullets)
+          .filter((b) => b.verified),
       )
     } catch {
       fail(true)
@@ -69,7 +71,7 @@ export function Review({
                 onSubmit={(e) => {
                   e.preventDefault()
                   const values = Object.fromEntries(new FormData(e.currentTarget))
-                  save({ ...values, revision: job.revision, index: r.index })
+                  save({ ...values, force_override: values.force_override === 'on', revision: job.revision, index: r.index })
                 }}
               >
                 <label>
@@ -100,6 +102,17 @@ export function Review({
                   Motivo local
                   <input name="reason" maxLength={500} required autoComplete="off" />
                 </label>
+                {r.kind === 'mandatory' && (
+                  <>
+                    <label>
+                      <input type="checkbox" name="force_override" /> Confirmar aunque el verificador semántico discrepe
+                    </label>
+                    <label>
+                      Motivo del override (obligatorio si se activa)
+                      <input name="override_reason" maxLength={500} autoComplete="off" />
+                    </label>
+                  </>
+                )}
                 <button className="primary" disabled={busy}>
                   Registrar revisión
                 </button>

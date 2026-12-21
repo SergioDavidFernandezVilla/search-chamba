@@ -45,6 +45,7 @@ class Protocol(unittest.IsolatedAsyncioTestCase):
         self.file = root / "jobs.db"
         self.enterContext(patch.dict(os.environ, DATABASE_PATH=str(self.file)))
         self.enterContext(patch.object(mcp_tools.settings, "database_path", self.file))
+        self.enterContext(patch.object(mcp_tools, "current_revision", return_value="current"))
         db = sqlite3.connect(self.file)
         migrations.migrate(db)
         with db:
@@ -52,6 +53,7 @@ class Protocol(unittest.IsolatedAsyncioTestCase):
             raw = json.dumps(
                 dict(
                     algorithm=history.VERSION,
+                    profile_revision="current",
                     core_stack_match=32,
                     summary="SECRET_INTERNAL",
                     requirements=[
@@ -95,6 +97,15 @@ class Protocol(unittest.IsolatedAsyncioTestCase):
             results[name] = result.structured_content
         self.assertEqual(results["search_jobs"]["next_offset"], 1)
         self.assertEqual(results["get_job_details"]["score"], 90)
+        for key in ("initial_fit_score", "verified_coverage", "evidence_adjusted_fit", "document_quality_score", "needs_reevaluation"):
+            self.assertIn(key, results["get_job_details"])
+        with patch.object(mcp_tools, "current_revision", return_value="new"):
+            stale = (await client.call_tool("get_job_details", {"job_id": 1})).structured_content
+            self.assertTrue(stale["needs_reevaluation"])
+            self.assertIsNone(stale["verified_coverage"])
+            self.assertIsNone(stale["evidence_adjusted_fit"])
+            self.assertEqual(stale["historical_verified_coverage"], 0)
+            self.assertEqual((await client.call_tool("get_skill_gaps", {})).structured_content["items"], [])
         self.assertEqual(results["get_daily_priorities"]["items"][0]["id"], 1)
         self.assertEqual(results["explain_match"]["components"]["core_stack_match"], 32)
         self.assertEqual(len(results["compare_jobs"]["items"]), 2)

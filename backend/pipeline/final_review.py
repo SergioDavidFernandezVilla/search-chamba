@@ -9,9 +9,8 @@ from pydantic import ValidationError
 
 from . import claims
 from . import form_questions as forms
-from .assessment import assessment
 from .cv_quality import achievements, digest, incomplete
-from .document_review import check_pdf
+from .document_review import validate_ready
 from .narrative import fingerprints
 
 
@@ -112,30 +111,13 @@ def inspect(db, job_id, folder, profile, threshold):
     errors, warnings = [], []
     analysis = json.loads(row["llm_rationale_json"] or "{}")
     report = analysis.get("cv_report") or {}
-    if analysis.get("profile_revision"):
-        from backend.dynamic import fingerprint
-
-        if analysis["profile_revision"] != fingerprint(profile):
-            errors.append("Cambió el perfil profesional. Reevalúa la vacante antes de continuar.")
     selected = set(json.loads(row["selected_bullets_json"] or "[]"))
     answers = json.loads(row["drafted_answers_json"] or "[]")
     prompts = json.loads(row["questions_json"] or "{}")
-    if not row["active"] or row["duplicate_of"] or row["sent_copy"]:
-        errors.append("La empresa está inactiva o existe una candidatura duplicada.")
     if report.get("job_hash", row["content_hash"]) != row["content_hash"]:
         errors.append("La descripción cambió desde la generación del CV. Reevalúa la vacante.")
     elif not report.get("job_hash"):
         warnings.append("CV anterior sin vínculo de versión. Contrasta el anuncio original.")
-    if row["availability"] in ("closed", "expired"):
-        errors.append("Vacante cerrada o vencida. Revalida su vigencia.")
-    elif row["availability"] != "active":
-        warnings.append("Vigencia pendiente. Se comprobará al abrir el portal.")
-    if row["remote_eligible"] not in ("confirmed", "likely") or (row["match_score"] or 0) < threshold:
-        errors.append("Revisa la elegibilidad geográfica y el umbral de afinidad.")
-    elif row["remote_eligible"] == "likely":
-        warnings.append("Confirma que el puesto admite trabajo desde México.")
-    if assessment(analysis)["decision"] != "clear":
-        errors.append("Resuelve los requisitos críticos o contractuales en Análisis.")
     pdf = folder / f"{job_id}.pdf"
     if (
         str(pdf) != row["resume_pdf_path"]
@@ -145,27 +127,35 @@ def inspect(db, job_id, folder, profile, threshold):
         or report.get("pages") != 1
     ):
         errors.append("Regenera el PDF de una página y valida su contenido.")
-    if pdf.is_file():
-        packet = None
-        if report.get("version"):
-            stored = db.execute(
-                """SELECT d.packet FROM ats_documents d JOIN cv_versions v ON v.id=d.version_id
-                WHERE v.job_id=? AND v.id=?""",
-                (job_id, report["version"]),
-            ).fetchone()
-            packet = stored[0] if stored else None
-        try:
-            document = check_pdf(
-                pdf.read_bytes(),
-                dict(row),
-                analysis.get("requirements", []),
-                profile,
-                json.loads(row["selected_bullets_json"] or "[]"),
-                packet=packet,
-            )
-            errors.extend(document["errors"])
-        except (OSError, ValueError, TypeError, KeyError, AttributeError):
-            errors.append("No se pudo validar el texto del PDF.")
+    packet, local_achievements = None, None
+    if report.get("version"):
+        stored = db.execute(
+            """SELECT d.packet,r.report FROM cv_versions v
+            JOIN tailored_cv_reports r ON r.version_id=v.id LEFT JOIN ats_documents d ON d.version_id=v.id
+            WHERE v.job_id=? AND v.id=?""",
+            (job_id, report["version"]),
+        ).fetchone()
+        if stored:
+            packet = stored[0]
+            try:
+                local_achievements = json.loads(stored[1]).get("local_achievements")
+            except (ValueError, TypeError, AttributeError):
+                errors.append("No se pudo validar el reporte histórico.")
+    try:
+        document = validate_ready(
+            dict(row),
+            analysis,
+            profile,
+            threshold,
+            pdf.read_bytes() if pdf.is_file() else None,
+            json.loads(row["selected_bullets_json"] or "[]"),
+            packet=packet,
+            local_achievements=local_achievements,
+        )
+        errors.extend(document["errors"])
+        warnings.extend(document["warnings"])
+    except OSError:
+        errors.append("No se pudo validar el texto del PDF.")
     position = report.get("positioning") or {}
     story = position.get("story") or {}
     if story and (

@@ -12,6 +12,7 @@ from test_phase15 import isolated, seed
 from test_phase17 import example
 from test_pr2_ats8_regressions import pdf_bytes
 
+from backend.history import VERSION
 from backend.pipeline import final_review as review
 from backend.pipeline import narrative
 from backend.pipeline.cv_quality import digest
@@ -27,8 +28,11 @@ class Preflight(unittest.IsolatedAsyncioTestCase):
         seed(self.db)
         self.pdf = self.root / "1.pdf"
         self.profile = example()
+        self.enterContext(patch("backend.dynamic.fingerprint", return_value="current"))
         self.pdf.write_bytes(pdf_bytes(self.profile.experiences[0].bullets[0].text))
         self.analysis = dict(
+            algorithm=VERSION,
+            profile_revision="current",
             track="backend_fullstack",
             requirements=[dict(kind="mandatory", status="met", name="Performance", evidence_ids=["b"])],
             cv_report=dict(
