@@ -7,6 +7,7 @@ const labels: Record<string, string> = {
   unknown: 'Por confirmar',
   equivalent: 'Equivalente',
 }
+type ProofGroup = { confidential?: boolean; bullets: { id: string; text: string; verified: boolean }[] }
 type Log = {
   name: string
   reviewed_at: string
@@ -32,11 +33,9 @@ export function Review({
     if (facts) return
     try {
       const { profile } = await request('/profile/view', 'POST')
-      setFacts(
-        [...profile.experiences, ...profile.projects.filter((g) => !g.confidential)]
-          .flatMap((g) => g.bullets)
-          .filter((b) => b.verified),
-      )
+      const groups: ProofGroup[] = [...profile.experiences, ...profile.projects]
+      const publicGroups = groups.filter((g) => !g.confidential)
+      setFacts(publicGroups.flatMap((g) => g.bullets).filter((b) => b.verified))
     } catch {
       fail(true)
     }
@@ -71,7 +70,12 @@ export function Review({
                 onSubmit={(e) => {
                   e.preventDefault()
                   const values = Object.fromEntries(new FormData(e.currentTarget))
-                  save({ ...values, force_override: values.force_override === 'on', revision: job.revision, index: r.index })
+                  save({
+                    ...values,
+                    force_override: values.force_override === 'on',
+                    revision: job.revision,
+                    index: r.index,
+                  })
                 }}
               >
                 <label>
@@ -105,7 +109,7 @@ export function Review({
                 {r.kind === 'mandatory' && (
                   <>
                     <label>
-                      <input type="checkbox" name="force_override" /> Confirmar aunque el verificador semántico discrepe
+                      <input type="checkbox" name="force_override" /> Confirmar pese a discrepancia semántica
                     </label>
                     <label>
                       Motivo del override (obligatorio si se activa)
