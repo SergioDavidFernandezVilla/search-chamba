@@ -31,11 +31,11 @@ class SkillGapTests(unittest.TestCase):
         self.addCleanup(db.close)
         db.row_factory = sqlite3.Row
         db.executescript("""
-        CREATE TABLE companies(id,name);
+        CREATE TABLE companies(id,name,active);
         CREATE TABLE jobs(id,title,description,location,match_score,remote_eligible,duplicate_of,status,llm_rationale_json,company_id);
         CREATE TABLE applications(job_id,submitted_at);
         CREATE TABLE vacancy_checks(job_id,state);
-        INSERT INTO companies VALUES(1,'Example');
+        INSERT INTO companies VALUES(1,'Example',1);
         """)
         q = "Python or Java and Kubernetes."
         req = dict(kind="mandatory", quote=q, quote_verified=True, name="Test", status="unknown")
@@ -123,3 +123,11 @@ class SkillGapTests(unittest.TestCase):
     def test_overrides_and_empty(self):
         self.assertFalse(gaps.demands((("Java", "mandatory", ()),), (("java", "ignored"),)))
         self.assertEqual(gaps.simulate(self.d, profile(), minimum=99)["scenario"]["after"], None)
+
+    def test_inactive_company_preserves_historical_gaps(self):
+        before = self.db.execute("SELECT id,llm_rationale_json FROM jobs ORDER BY id").fetchall()
+        self.db.execute("UPDATE companies SET active=0")
+        result = gaps.snapshot(self.db, "current")
+        self.assertEqual(gaps.simulate(result, profile())["cohort"], 0)
+        self.assertEqual(gaps.simulate(result, profile(), scope="evaluated")["cohort"], 4)
+        self.assertEqual(before, self.db.execute("SELECT id,llm_rationale_json FROM jobs ORDER BY id").fetchall())

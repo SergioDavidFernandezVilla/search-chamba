@@ -8,7 +8,7 @@ from typing import Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, StrictBool
 
-from .assessment import Requirement, assessment, fit_metrics, technologies
+from .assessment import Requirement, assessment, fit_metrics, outdated, requirement_companions, technologies
 from .semantics import verify
 
 
@@ -26,12 +26,14 @@ def revision(content_hash, raw):
     return hashlib.sha256((content_hash + "\n" + (raw or "")).encode()).hexdigest()
 
 
-def resolve(db, job_id, change, verified):
+def resolve(db, job_id, change, verified, profile_revision=None):
     db.execute("BEGIN IMMEDIATE")
     row = db.execute("SELECT content_hash,llm_rationale_json,match_score FROM jobs WHERE id=? AND status='scored'", (job_id,)).fetchone()
     if not row or revision(row[0], row[1]) != change.revision:
         raise HTTPException(409, "La evaluación cambió. Actualiza la vacante.")
     data = json.loads(row[1] or "{}")
+    if profile_revision is None or outdated(data, profile_revision):
+        raise HTTPException(409, "Reevalúa la vacante con el perfil vigente antes de revisar requisitos.")
     reqs = data.get("requirements") or []
     if change.index >= len(reqs) or not change.reason.strip():
         raise HTTPException(422, "Revisa el requisito y escribe el motivo.")
@@ -53,7 +55,15 @@ def resolve(db, job_id, change, verified):
         req = Requirement.model_validate(
             {**{"explanation": "", "evidence_ids": []}, **{k: r[k] for k in Requirement.model_fields if k in r}}
         )
-        confirmed, _ = verify(req, ids, verified, technologies)
+        rows = [
+            Requirement.model_validate(
+                {**{"explanation": "", "evidence_ids": []}, **{k: row[k] for k in Requirement.model_fields if k in row}}
+            )
+            for row in reqs
+        ]
+        companions = requirement_companions(rows)
+        confirmed, relation = verify(req, ids, verified, technologies, companions.get((" ".join(req.quote.split()), req.kind), ()))
+        r["evidence_relation"] = relation
         if not confirmed:
             if not change.force_override or not change.override_reason.strip():
                 raise HTTPException(
@@ -88,6 +98,10 @@ def resolve(db, job_id, change, verified):
     data.update(assessment(data))
     data.update(fit_metrics(row[2], data))
     data["requires_review"] = data["decision"] in ("review", "blocked")
+    data["matched_requirements"] = [
+        r["name"] for r in reqs if r["status"] in ("met", "equivalent") and not r.get("manual_override")
+    ]
+    data["summary"] = ", ".join(data["matched_requirements"]) or "Sin coincidencias verificadas"
     data["missing_keywords"] = data["blockers"]
     db.execute("UPDATE jobs SET llm_rationale_json=? WHERE id=?", (json.dumps(data), job_id))
     return {"decision": data["decision"]}

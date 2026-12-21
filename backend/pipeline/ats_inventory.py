@@ -7,7 +7,7 @@ from hashlib import sha256
 from . import taxonomy
 from .assessment import GROUP, Requirement, assessment, audit, fit_metrics, technologies
 from .ats3 import DOMAIN_RX, VERSION, positive, signals
-from .ats_keywords import scan
+from .ats_keywords import canonical, clauses, normalized, scan
 from .ghost_filter import clean
 from .semantics import concepts, normalize, words
 from .transfer import analogies
@@ -40,7 +40,7 @@ def gaps(job, requirements):
     snippets = []
     for clause in re.split(r"(?<=[.;!?])\s+|[•●]", description):
         clause = clause.strip()
-        if not 15 <= len(clause) <= 600 or SKIP.search(clause):
+        if not 8 <= len(clause) <= 600 or SKIP.search(clause):
             continue
         if not (CUE.search(normalize(clause)) or OPTIONAL.search(clause)):
             continue
@@ -48,6 +48,26 @@ def gaps(job, requirements):
         if tags and clause in description:
             snippets.append(dict(quote=clause, keywords=tags[:12], suggested="preferred" if OPTIONAL.search(clause) else "review"))
     return snippets[:20]
+
+
+def pending_mandatory_terms(analysis):
+    """Only explicit required clauses trigger a review; optional/ambiguous terms remain advisory."""
+    overrides = {canonical(k): v for k, v in (analysis.get("keyword_overrides") or {}).items()}
+    pending = []
+    for gap in (analysis.get("ats3") or {}).get("unreviewed", []):
+        quote = gap.get("quote", "")
+        if SKIP.search(quote) or gap.get("suggested") == "preferred":
+            continue
+        required = [part for part, kind in clauses(normalized(quote), "review") if kind == "mandatory"]
+        tags = [
+            term
+            for term in gap.get("keywords", [])
+            if overrides.get(canonical(term)) not in ("ignored", "preferred")
+            and any(re.search(r"(?<!\w)" + re.escape(normalized(term)) + r"(?!\w)", part) for part in required)
+        ]
+        if tags:
+            pending.append("Requisito obligatorio por clasificar: " + ", ".join(tags))
+    return pending
 
 
 def fact_index(profile):
@@ -159,12 +179,6 @@ def recover(job, analysis, profile, index=None):
         row["suggested_ids"] = proposals.get(i, []) if row["status"] == "unknown" else []
     kw = scan(job, checked, "")
     data = dict(analysis, requirements=checked)
-    data.update(assessment(data))
-    initial = job.get("match_score")
-    data.update(fit_metrics(data.get("initial_fit_score") if initial is None else initial, data))
-    data["requires_review"] = data["decision"] in ("review", "blocked")
-    data["matched_requirements"] = [r["name"] for r in checked if r["status"] in ("met", "equivalent")]
-    data["summary"] = ", ".join(data["matched_requirements"]) or "Sin coincidencias verificadas"
     data["ats3"] = dict(
         version=VERSION,
         evidence_revision="3.2",
@@ -176,4 +190,10 @@ def recover(job, analysis, profile, index=None):
         unreviewed=gaps(job, checked),
         requirement_hash=sha256(json.dumps(checked, sort_keys=True).encode()).hexdigest(),
     )
+    data.update(assessment(data))
+    initial = job.get("match_score")
+    data.update(fit_metrics(data.get("initial_fit_score") if initial is None else initial, data))
+    data["requires_review"] = data["decision"] in ("review", "blocked")
+    data["matched_requirements"] = [r["name"] for r in checked if r["status"] in ("met", "equivalent")]
+    data["summary"] = ", ".join(data["matched_requirements"]) or "Sin coincidencias verificadas"
     return data

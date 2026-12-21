@@ -230,6 +230,7 @@ class DocumentTests(unittest.TestCase):
 
     def manual_fixture(self):
         from backend import migrations
+        from backend.dynamic import fingerprint
         from backend.pipeline.review import Review, revision
         from backend.routers import review as router
 
@@ -243,7 +244,7 @@ class DocumentTests(unittest.TestCase):
             return db
 
         row = dict(self.row, status="unknown", evidence_ids=[])
-        data = json.dumps(dict(requirements=[row], algorithm=VERSION))
+        data = json.dumps(dict(requirements=[row], algorithm=VERSION, profile_revision=fingerprint(self.profile)))
         with closing(connect()) as db, db:
             migrations.migrate(db)
             db.execute("INSERT INTO companies VALUES(1,'Example','lever','example',1,NULL)")
@@ -270,11 +271,25 @@ class DocumentTests(unittest.TestCase):
     def test_manual_override_records_reason(self):
         router, change, connect = self.manual_fixture()
         forced = change.model_copy(update={"force_override": True, "override_reason": "Reviewed by candidate"})
-        self.assertEqual(router.review_requirement(1, forced)["decision"], "clear")
+        self.assertEqual(router.review_requirement(1, forced)["decision"], "review")
         with closing(connect()) as db:
             saved = json.loads(db.execute("SELECT llm_rationale_json FROM jobs").fetchone()[0])
             self.assertTrue(saved["requirements"][0]["manual_override"])
+            self.assertEqual(saved["verified_coverage"], 0)
+            self.assertEqual(saved["evidence_adjusted_fit"], 0)
+            self.assertTrue(saved["requires_review"])
             self.assertIn("Override manual: Reviewed by candidate", db.execute("SELECT reason FROM requirement_reviews").fetchone()[0])
+
+    def refresh_manual_fixture_revision(self, change, connect):
+        from backend.dynamic import fingerprint
+        from backend.pipeline.review import revision
+
+        with closing(connect()) as db, db:
+            data = json.loads(db.execute("SELECT llm_rationale_json FROM jobs").fetchone()[0])
+            data["profile_revision"] = fingerprint(self.profile)
+            raw = json.dumps(data)
+            db.execute("UPDATE jobs SET llm_rationale_json=?", (raw,))
+        return change.model_copy(update={"revision": revision("hash", raw)})
 
     def test_confidential_evidence_never_overridden(self):
         router, change, connect = self.manual_fixture()
@@ -282,6 +297,7 @@ class DocumentTests(unittest.TestCase):
         project.confidential = True
         secret = project.bullets[0]
         secret.verified = True
+        change = self.refresh_manual_fixture_revision(change, connect)
         forced = change.model_copy(update={"force_override": True, "override_reason": "Manual", "evidence_id": secret.id})
         with self.assertRaises(HTTPException) as rejected:
             router.review_requirement(1, forced)
@@ -292,6 +308,7 @@ class DocumentTests(unittest.TestCase):
     def test_nonexistent_and_unverified_evidence_never_overridden(self):
         router, change, connect = self.manual_fixture()
         self.bullet.verified = False
+        change = self.refresh_manual_fixture_revision(change, connect)
         for key in (self.bullet.id, "not-a-real-bullet"):
             for force in (False, True):
                 with self.subTest(key=key, force=force), self.assertRaises(HTTPException) as rejected:

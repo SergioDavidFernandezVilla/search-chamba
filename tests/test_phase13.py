@@ -79,7 +79,22 @@ class LocalTests(unittest.TestCase):
         required = Requirement(name="Hours", kind="contract", status="met", evidence_ids=["A"], quote="UTC", explanation="Demo")
         rows = audit([required], ["UTC"], {"A"})
         self.assertEqual(rows[0]["status"], "unknown")
-        self.raw = json.dumps(dict(requirements=rows, missing_critical_requirements=["Hours"], track="ai_systems", algorithm=VERSION))
+        import yaml
+
+        from backend.dynamic import fingerprint
+        from backend.profile import Profile
+
+        self.profile = Profile.model_validate(yaml.safe_load(Path("config/master_profile.example.yaml").read_text()))
+        self.profile_revision = fingerprint(self.profile)
+        self.raw = json.dumps(
+            dict(
+                requirements=rows,
+                missing_critical_requirements=["Hours"],
+                track="ai_systems",
+                algorithm=VERSION,
+                profile_revision=self.profile_revision,
+            )
+        )
         with self.db as db:
             db.execute("INSERT INTO companies VALUES(1,'Demo','demo','demo',1,NULL)")
             db.execute(
@@ -95,13 +110,13 @@ class LocalTests(unittest.TestCase):
     def test_confirmation_is_local(self):
         event = self.change(self.raw)
         with self.db as db:
-            self.assertEqual(resolve(db, 1, event, set())["decision"], "clear")
+            self.assertEqual(resolve(db, 1, event, set(), self.profile_revision)["decision"], "clear")
         data = json.loads(self.db.execute("SELECT llm_rationale_json FROM jobs").fetchone()[0])
         self.assertNotIn("LOCAL ONLY", json.dumps(data))
         self.assertEqual(evidence(data["requirements"]), [])
         self.assertEqual(priority(dict(match_score=90, remote_eligible="incompatible"), data, 75)["decision"], "blocked")
         with self.assertRaises(HTTPException) as exc, self.db as db:
-            resolve(db, 1, event, set())
+            resolve(db, 1, event, set(), self.profile_revision)
         self.assertEqual(exc.exception.status_code, 409)
 
     def test_technical_needs_evidence(self):
@@ -112,9 +127,9 @@ class LocalTests(unittest.TestCase):
         with self.db as db:
             db.execute("UPDATE jobs SET llm_rationale_json=?", (raw,))
         with self.assertRaises(HTTPException), self.db as db:
-            resolve(db, 1, self.change(raw, evidence_id="X"), {"A"})
+            resolve(db, 1, self.change(raw, evidence_id="X"), {"A"}, self.profile_revision)
         with self.db as db:
-            result = resolve(db, 1, self.change(raw, evidence_id="A"), {"A": "UTC Hours"})
+            result = resolve(db, 1, self.change(raw, evidence_id="A"), {"A": "UTC Hours"}, self.profile_revision)
         self.assertEqual(result["decision"], "blocked")
 
     def test_original_survives_changes(self):
@@ -187,7 +202,7 @@ class LocalTests(unittest.TestCase):
                 "backend.ats": Obj(Board=BaseModel, Poller=None),
                 "backend.autofill.runner": Obj(run=None, trusted=lambda *_: False),
                 "backend.poll": Obj(database=lambda: sqlite3.connect(path), seed=None, save=None),
-                "backend.profile": Obj(load_profile=None),
+                "backend.profile": Obj(load_profile=lambda: self.profile),
                 "backend.pipeline.__main__": Obj(process=None),
             }
 

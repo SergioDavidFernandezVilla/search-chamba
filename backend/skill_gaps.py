@@ -187,7 +187,7 @@ def snapshot(db, revision=None):
     data = []
     total = dupes = evaluated = 0
     for row in db.execute("""SELECT j.id,j.title,j.description,j.location,j.match_score,j.remote_eligible,j.duplicate_of,
-        j.status,j.llm_rationale_json,c.name AS company,v.state,a.submitted_at FROM jobs j JOIN companies c ON c.id=j.company_id
+        j.status,j.llm_rationale_json,c.name AS company,c.active company_active,v.state,a.submitted_at FROM jobs j JOIN companies c ON c.id=j.company_id
         LEFT JOIN vacancy_checks v ON j.id=v.job_id LEFT JOIN applications a ON j.id=a.job_id ORDER BY j.id"""):
         total += 1
         found = mentions(row["title"] or "", row["description"] or "")
@@ -213,6 +213,7 @@ def snapshot(db, revision=None):
         groups = demands(quoted, tuple(sorted((analysis.get("keyword_overrides") or {}).items())))
         active = (
             row["status"] in ("scored", "ready_for_review")
+            and row["company_active"]
             and revision is not None
             and not outdated(analysis, revision)
             and row["state"] == "active"

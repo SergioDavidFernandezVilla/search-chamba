@@ -217,6 +217,17 @@ def inspect_text(text, cv, requirements):
         errors.append("No se pudieron leer todas las habilidades seleccionadas.")
     if incomplete(requirements, cv, visible):
         errors.append("Falta parte de la evidencia obligatoria en el PDF.")
+    # Preserve legacy unquoted rows, but enforce the same semantic gate for verified citations.
+    from .assessment import Requirement, audit
+
+    quoted = [r for r in requirements if r.get("quote_verified") and r.get("quote") and r["kind"] != "contract"]
+    rows = [
+        Requirement.model_validate({**{"explanation": "", "evidence_ids": []}, **{k: r[k] for k in Requirement.model_fields if k in r}})
+        for r in quoted
+    ]
+    facts = {b.id: b.text for b in bullets if b.id in visible}
+    verified = audit(rows, [r.quote for r in rows], facts, cv)
+    confirmed = {id(r): v for r, v in zip(quoted, verified, strict=True)}
     matrix = []
     for r in requirements:
         if r["kind"] == "contract":
@@ -225,6 +236,13 @@ def inspect_text(text, cv, requirements):
         if r.get("evidence_relation") == "education" and r["status"] in ("met", "equivalent"):
             found = ["education"] if compact(cv.education) and compact(cv.education) in body else []
         critical = r["kind"] == "mandatory"
+        if id(r) in confirmed:
+            result = confirmed[id(r)]
+            found = result["evidence_ids"] if result["status"] in ("met", "equivalent") else []
+            if result["status"] in ("met", "equivalent") and result.get("evidence_relation") == "education" and not found:
+                found = ["education"]
+        if r.get("manual_override"):
+            found = []
         if critical and not found:
             errors.append("El CV no cubre todos los requisitos críticos.")
         matrix.append(dict(name=r["name"], critical=critical, ids=found))
