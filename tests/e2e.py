@@ -439,7 +439,7 @@ def main():
         override = manual.get_by_role("button", name="Confirmar pese a discrepancia semántica")
         expect(override).to_have_count(0)
         manual.get_by_role("button", name="Registrar revisión").click()
-        expect(manual.get_by_role("alert")).to_contain_text("no existe, no está verificado")
+        expect(manual.get_by_role("alert")).to_contain_text("Selecciona un logro verificado")
         expect(override).to_have_count(0)
         manual.get_by_label("Logro verificado para confirmar").select_option("exp_acme_b1")
         manual.get_by_role("button", name="Registrar revisión").click()
