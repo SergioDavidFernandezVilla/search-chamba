@@ -53,6 +53,8 @@ class Versions(unittest.TestCase):
         migrations.migrate(db)
         data = json.dumps(
             dict(
+                algorithm=history.VERSION,
+                profile_revision=fingerprint(load_profile()),
                 requirements=[dict(kind="mandatory", name="Python", status="met")],
                 track="backend_fullstack",
                 summary="x" * 4096,

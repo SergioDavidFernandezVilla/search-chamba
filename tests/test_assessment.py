@@ -39,3 +39,22 @@ class AdvancedScoring(unittest.TestCase):
         self.assertEqual(self.evaluate(points=74)["decision"], "below")
         self.assertEqual(self.evaluate(points=75)["decision"], "clear")
         self.assertEqual(self.evaluate(geo="incompatible")["decision"], "blocked")
+
+
+class AssessmentRevisionTests(unittest.TestCase):
+    def test_legacy_assessment_requires_reevaluation(self):
+        from backend.history import VERSION
+        from backend.pipeline.assessment import outdated
+
+        self.assertTrue(outdated({"requirements": []}))
+        self.assertTrue(outdated({"requirements": [], "algorithm": VERSION}, "current"))
+        self.assertFalse(outdated({"requirements": [], "algorithm": VERSION, "profile_revision": "current"}, "current"))
+
+    def test_priority_rejects_missing_profile_revision(self):
+        from backend.history import VERSION
+
+        job = {"status": "scored", "match_score": 100, "remote_eligible": "confirmed"}
+        result = priority(job, {"requirements": [], "algorithm": VERSION}, 75, revision="current")
+        self.assertTrue(result["needs_reevaluation"])
+        self.assertEqual(result["decision"], "review")
+        self.assertIsNone(result["priority"])

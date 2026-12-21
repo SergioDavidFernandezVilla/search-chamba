@@ -15,6 +15,7 @@ import yaml
 from docx import Document
 
 from backend import ats_diagnostics, mcp_cv, migrations
+from backend.history import VERSION
 from backend.pipeline import (
     assistant_cv,
     ats4,
@@ -256,6 +257,7 @@ class ATSApiAndPromotionTests(unittest.IsolatedAsyncioTestCase):
         analysis = dict(
             track="backend_fullstack",
             decision="clear",
+            algorithm=VERSION,
             profile_revision=mcp_cv.fingerprint(profile),
             requirements=[
                 dict(

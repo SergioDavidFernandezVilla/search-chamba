@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import patch
 
+from backend.history import VERSION
 from backend.ingest import sync
 from backend.poll import database
 from backend.queue_rank import queue_rank
@@ -25,7 +26,9 @@ class FeedRevision(IsolatedAsyncioTestCase):
         self.assertEqual(db.execute("SELECT job_id,state FROM vacancy_checks").fetchone(), (42, "unknown"))
 
     def test_revision_invalidates_rank(self):
-        raw = json.dumps(dict(profile_revision="old", requirements=[dict(name="Python", kind="mandatory", status="met")]))
+        raw = json.dumps(
+            dict(algorithm=VERSION, profile_revision="old", requirements=[dict(name="Python", kind="mandatory", status="met")])
+        )
         args = (90, "confirmed", None, None, raw, "scored", datetime.now(UTC), 75)
         self.assertEqual(queue_rank(*args, "old")[1], "clear")
         self.assertEqual(queue_rank(*args, "new"), (None, "review"))
@@ -38,7 +41,7 @@ class FeedRevision(IsolatedAsyncioTestCase):
         self.addCleanup(db.close)
         db.execute("INSERT INTO companies VALUES(1,'Acme','lever','acme',1,NULL)")
         for key, revision in [(1, "current"), (2, "old")]:
-            raw = json.dumps(dict(requirements=[], decision="clear", profile_revision=revision))
+            raw = json.dumps(dict(requirements=[], decision="clear", algorithm=VERSION, profile_revision=revision))
             db.execute(
                 """INSERT INTO jobs(id,company_id,external_id,title,url,description,content_hash,first_seen_at,
                 status,match_score,remote_eligible,llm_rationale_json)

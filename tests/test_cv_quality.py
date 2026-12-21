@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace as Obj
 from unittest.mock import patch
 
+from backend.history import VERSION
 from backend.pipeline.cv_quality import InvalidCV, inspect_text, optimize, removable, validate_pdf
 
 
@@ -130,7 +131,7 @@ class CVTests(unittest.TestCase):
             db.row_factory = sqlite3.Row
             db.executescript((Path(__file__).parents[1] / "backend/schema.sql").read_text())
             db.execute("INSERT INTO companies VALUES(1,'Demo','demo','demo',1,NULL)")
-            analysis = json.dumps(dict(requirements=self.req, decision="clear"))
+            analysis = json.dumps(dict(requirements=self.req, decision="clear", algorithm=VERSION))
 
             def compile_mock(cv, path, requirements, report, track=None, mode="auto"):
                 if cv is None:
