@@ -135,7 +135,7 @@ def promote_version(id: int, version: int):
         ).fetchone()
         if not job:
             raise HTTPException(404, "Vacante no encontrada.")
-        if job["status"] not in ("scored", "ready_for_review") or job["submitted_at"] or job["availability"] in ("closed", "expired"):
+        if job["status"] not in ("scored", "ready_for_review") or job["submitted_at"]:
             raise HTTPException(409, "Solo puedes promover un CV en vacantes evaluadas, abiertas y sin enviar.")
         ver = db.execute(
             """SELECT v.content_hash,v.pdf_sha256,v.pdf_bytes,r.report,r.revision,d.packet FROM cv_versions v

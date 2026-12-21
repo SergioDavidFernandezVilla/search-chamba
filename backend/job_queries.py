@@ -267,7 +267,7 @@ def screen_jobs(view):
             for row in rows:
                 data = dict(row)
                 analysis = json.loads(data.pop("llm_rationale_json") or "{}")
-                if outdated(analysis, revision):
+                if revision is None or outdated(analysis, revision):
                     continue
                 data["analysis"] = dict(track=data.pop("track"), requirements=analysis.get("requirements") or [])
                 data["analysis"].update(fit_metrics(data.get("match_score"), data["analysis"]))

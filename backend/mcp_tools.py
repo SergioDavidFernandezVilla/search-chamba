@@ -225,7 +225,7 @@ def get_skill_gaps(minimum_score: Annotated[int, Field(ge=0, le=100)] = 55, limi
         ):
             unique = set()
             analysis = json.loads(row["llm_rationale_json"] or "{}")
-            if outdated(analysis, revision):
+            if revision is None or outdated(analysis, revision):
                 continue
             for r in analysis.get("requirements") or []:
                 if (

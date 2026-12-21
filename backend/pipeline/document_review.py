@@ -125,7 +125,11 @@ def validate_ready(job, analysis, profile, threshold, pdf, selected, *, packet=N
     from .assessment import assessment, outdated
 
     errors, warnings = [], []
-    if outdated(analysis, fingerprint(profile)):
+    try:
+        revision = fingerprint(profile)
+    except (ValueError, TypeError, AttributeError):
+        revision = None
+    if revision is None or outdated(analysis, revision):
         errors.append("Cambió el perfil profesional o la evaluación. Reevalúa la vacante antes de continuar.")
     if not job["active"] or job["duplicate_of"] or job["sent_copy"]:
         errors.append("La empresa está inactiva o existe una candidatura duplicada.")

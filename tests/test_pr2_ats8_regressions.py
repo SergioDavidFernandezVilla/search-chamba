@@ -179,6 +179,15 @@ class DocumentTests(unittest.TestCase):
                     current = revision(dict(db.execute("SELECT * FROM jobs WHERE id=1").fetchone()), self.profile)
                     db.execute("UPDATE tailored_cv_reports SET revision=?", (current,))
                 jobs.promote_version(1, 2)
+                from backend.pipeline.final_review import inspect
+
+                with closing(connect()) as db, db:
+                    self.assertFalse(inspect(db, 1, output, self.profile, 75)["errors"])
+                    db.execute("UPDATE jobs SET remote_eligible='incompatible'")
+                    self.assertTrue(any("geográfica" in e for e in inspect(db, 1, output, self.profile, 75)["errors"]))
+                with self.assertRaises(HTTPException) as geo:
+                    jobs.promote_version(1, 2)
+                self.assertIn("geográfica", geo.exception.detail)
                 with closing(connect()) as db:
                     self.assertEqual(db.execute("SELECT status FROM jobs").fetchone()[0], "ready_for_review")
                     self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])

@@ -213,6 +213,7 @@ def snapshot(db, revision=None):
         groups = demands(quoted, tuple(sorted((analysis.get("keyword_overrides") or {}).items())))
         active = (
             row["status"] in ("scored", "ready_for_review")
+            and revision is not None
             and not outdated(analysis, revision)
             and row["state"] == "active"
             and not row["submitted_at"]
