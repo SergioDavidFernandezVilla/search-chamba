@@ -98,9 +98,7 @@ def resolve(db, job_id, change, verified, profile_revision=None):
     data.update(assessment(data))
     data.update(fit_metrics(row[2], data))
     data["requires_review"] = data["decision"] in ("review", "blocked")
-    data["matched_requirements"] = [
-        r["name"] for r in reqs if r["status"] in ("met", "equivalent") and not r.get("manual_override")
-    ]
+    data["matched_requirements"] = [r["name"] for r in reqs if r["status"] in ("met", "equivalent") and not r.get("manual_override")]
     data["summary"] = ", ".join(data["matched_requirements"]) or "Sin coincidencias verificadas"
     data["missing_keywords"] = data["blockers"]
     db.execute("UPDATE jobs SET llm_rationale_json=? WHERE id=?", (json.dumps(data), job_id))

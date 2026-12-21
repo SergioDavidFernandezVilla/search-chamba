@@ -41,7 +41,14 @@ class FeedRevision(IsolatedAsyncioTestCase):
         self.addCleanup(db.close)
         db.execute("INSERT INTO companies VALUES(1,'Acme','lever','acme',1,NULL)")
         for key, revision in [(1, "current"), (2, "old")]:
-            raw = json.dumps(dict(requirements=[], decision="clear", algorithm=VERSION, profile_revision=revision))
+            raw = json.dumps(
+                dict(
+                    requirements=[dict(name="Python", kind="mandatory", status="met")],
+                    decision="clear",
+                    algorithm=VERSION,
+                    profile_revision=revision,
+                )
+            )
             db.execute(
                 """INSERT INTO jobs(id,company_id,external_id,title,url,description,content_hash,first_seen_at,
                 status,match_score,remote_eligible,llm_rationale_json)
