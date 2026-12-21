@@ -1,7 +1,7 @@
 import type { Job } from './jobTypes'
 import { Bookmark, Globe2 } from 'lucide-react'
 import { availability } from './Discards'
-import { decisions } from './Requirements'
+import { decisions, FitSummary } from './Requirements'
 export const boards = [
   'greenhouse',
   'lever',
@@ -100,13 +100,8 @@ export function QueueRows({
               )
             )}
           </span>
-          <span className="rating">
-            {j.match_score ?? '—'}
-            {j.match_score !== null && (
-              <i>
-                <b style={{ width: j.match_score + '%' }} />
-              </i>
-            )}
+          <span className="text-right">
+            <FitSummary a={j.analysis} score={j.match_score} />
           </span>
         </button>
       ))}

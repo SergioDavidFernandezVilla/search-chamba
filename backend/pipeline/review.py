@@ -8,7 +8,7 @@ from typing import Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
-from .assessment import assessment
+from .assessment import assessment, fit_metrics
 
 
 class Review(BaseModel):
@@ -25,8 +25,8 @@ def revision(content_hash, raw):
 
 def resolve(db, job_id, change, verified):
     db.execute("BEGIN IMMEDIATE")
-    row = db.execute("SELECT content_hash,llm_rationale_json FROM jobs WHERE id=? AND status='scored'", (job_id,)).fetchone()
-    if not row or revision(*row) != change.revision:
+    row = db.execute("SELECT content_hash,llm_rationale_json,match_score FROM jobs WHERE id=? AND status='scored'", (job_id,)).fetchone()
+    if not row or revision(row[0], row[1]) != change.revision:
         raise HTTPException(409, "La evaluación cambió. Actualiza la vacante.")
     data = json.loads(row[1] or "{}")
     reqs = data.get("requirements") or []
@@ -52,6 +52,8 @@ def resolve(db, job_id, change, verified):
     data["missing_critical_requirements"] = gaps
     data.pop("cv_report", None)
     data.update(assessment(data))
+    data.update(fit_metrics(row[2], data))
+    data["requires_review"] = data["decision"] in ("review", "blocked")
     data["missing_keywords"] = data["blockers"]
     db.execute("UPDATE jobs SET llm_rationale_json=? WHERE id=?", (json.dumps(data), job_id))
     return {"decision": data["decision"]}

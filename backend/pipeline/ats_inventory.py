@@ -5,7 +5,7 @@ import re
 from hashlib import sha256
 
 from . import taxonomy
-from .assessment import GROUP, Requirement, assessment, audit, technologies
+from .assessment import GROUP, Requirement, assessment, audit, fit_metrics, technologies
 from .ats3 import DOMAIN_RX, VERSION, positive, signals
 from .ats_keywords import scan
 from .ghost_filter import clean
@@ -160,6 +160,9 @@ def recover(job, analysis, profile, index=None):
     kw = scan(job, checked, "")
     data = dict(analysis, requirements=checked)
     data.update(assessment(data))
+    initial = job.get("match_score")
+    data.update(fit_metrics(data.get("initial_fit_score") if initial is None else initial, data))
+    data["requires_review"] = data["decision"] in ("review", "blocked")
     data["matched_requirements"] = [r["name"] for r in checked if r["status"] in ("met", "equivalent")]
     data["summary"] = ", ".join(data["matched_requirements"]) or "Sin coincidencias verificadas"
     data["ats3"] = dict(

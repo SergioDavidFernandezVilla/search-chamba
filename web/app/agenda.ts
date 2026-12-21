@@ -22,6 +22,10 @@ export type DailyJob = {
   first_seen_at: string
   match_score: number | null
   analysis: {
+    initial_fit_score?: number | null
+    verified_coverage?: number | null
+    evidence_adjusted_fit?: number | null
+    document_quality_score?: number | null
     visible_floor?: number
     review_floor?: number
     track?: string

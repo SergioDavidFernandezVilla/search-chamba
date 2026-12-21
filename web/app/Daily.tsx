@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { ArrowUpRight, Check, CalendarDays } from 'lucide-react'
 import { agenda, groups, localDay, offsetDay, queue, updateTask, type DailyJob } from './agenda'
 import Learning from './Learning'
+import { FitSummary } from './Requirements'
 import { adjusted, type Dimension, type Report } from './outcomes'
 import type { Contact } from './connections'
 import type { RequestFn } from './api'
@@ -300,7 +301,7 @@ export default function Daily({ onRank, jobs, request, openJob, openCase, openCo
                     {useStrategy && j.analysis.strategy?.score != null && (
                       <small>Competitividad {j.analysis.strategy.score}</small>
                     )}
-                    <small>Afinidad {j.match_score ?? '—'}</small>
+                    <FitSummary a={j.analysis} score={j.match_score} />
                   </span>
                   <ArrowUpRight size={16} />
                 </button>

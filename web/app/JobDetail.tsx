@@ -22,7 +22,7 @@ import { MailIdentities } from './MailIdentities'
 import { Positioning } from './Positioning'
 import { Projects } from './Projects'
 import { Brand, age, atsOptions } from './QueueRows'
-import { Requirements } from './Requirements'
+import { FitSummary, Requirements } from './Requirements'
 import { StrategyReport } from './Strategy'
 import { request } from './api'
 import type { Detail, Job } from './jobTypes'
@@ -207,11 +207,8 @@ export function JobDetail({
                 )}
                 <div className="metrics">
                   <div>
-                    <small>Afinidad técnica</small>
-                    <strong>
-                      {d.match_score ?? '—'}
-                      <small> / 100</small>
-                    </strong>
+                    <FitSummary a={d.analysis} score={d.match_score} />
+                    <small>Compatibilidad documental {d.analysis.document_quality_score ?? '—'}/100</small>
                   </div>
                   <div>
                     <small>Elegibilidad para trabajo remoto</small>

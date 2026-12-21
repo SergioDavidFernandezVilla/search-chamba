@@ -9,7 +9,7 @@ from backend import favorites, history
 from backend.api_dependencies import connect
 from backend.autofill.runner import trusted
 from backend.pipeline import final_review, review, strategy
-from backend.pipeline.assessment import current_revision, priority
+from backend.pipeline.assessment import current_revision, fit_metrics, priority
 from backend.pipeline.cv_quality import digest
 from backend.profile import load_profile
 from backend.queue_rank import queue_rank
@@ -31,6 +31,7 @@ def item(row, projects, revision=None):
         result = strategy.evaluate(data, data["analysis"], projects, raw)
         if result:
             data["analysis"]["strategy"] = result
+    data["analysis"].update(fit_metrics(data.get("match_score"), data["analysis"]))
     return {k: v for k, v in data.items() if not k.startswith("strategy_")}
 
 
@@ -60,6 +61,7 @@ def detail(id):
                     for k in ("title", "description", "company", "ats", "location", "url", "match_score", "remote_eligible", "analysis")
                 }
             )
+            data["analysis"].update(fit_metrics(data.get("match_score"), data["analysis"]))
             data.pop("resume_pdf_path", None)
             data.pop("drafted_answers_json", None)
             data["pdf"] = bool(saved["pdf_sha256"])
@@ -74,6 +76,7 @@ def detail(id):
     if report and data["pdf"] and report.get("sha256") != digest(target):
         data["pdf"] = False
         report["errors"] = ["El PDF cambió después de la validación. Vuelve a generarlo."]
+        data["analysis"]["document_quality_score"] = 0
     drafts = data.pop("drafted_answers_json")
     data["answers_revision"] = review.revision(data["revision"], drafts)
     data["answers"] = json.loads(drafts or "[]") if data["pdf"] else []
@@ -262,6 +265,7 @@ def screen_jobs(view):
             for row in rows:
                 data = dict(row)
                 data["analysis"] = dict(track=data.pop("track"), requirements=json.loads(data.pop("requirements") or "[]"))
+                data["analysis"].update(fit_metrics(data.get("match_score"), data["analysis"]))
                 result.append(data)
             return result
         projects = strategy.catalog(db)
@@ -284,7 +288,20 @@ def screen_jobs(view):
                 continue
             data["analysis"] = {
                 k: analysis[k]
-                for k in ("visible_floor", "review_floor", "track", "decision", "priority", "pending", "strategy")
+                for k in (
+                    "visible_floor",
+                    "review_floor",
+                    "track",
+                    "decision",
+                    "priority",
+                    "pending",
+                    "strategy",
+                    "initial_fit_score",
+                    "verified_coverage",
+                    "evidence_adjusted_fit",
+                    "document_quality_score",
+                    "requires_review",
+                )
                 if k in analysis
             }
             errors = (analysis.get("cv_report") or {}).get("errors")

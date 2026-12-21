@@ -137,8 +137,9 @@ def promote_version(id: int, version: int):
         if job["status"] not in ("scored", "ready_for_review") or job["submitted_at"] or job["availability"] in ("closed", "expired"):
             raise HTTPException(409, "Solo puedes promover un CV en vacantes evaluadas, abiertas y sin enviar.")
         ver = db.execute(
-            """SELECT v.content_hash,v.pdf_sha256,v.pdf_bytes,r.report,r.revision FROM cv_versions v
-               JOIN tailored_cv_reports r ON r.version_id=v.id WHERE v.job_id=? AND v.id=?""",
+            """SELECT v.content_hash,v.pdf_sha256,v.pdf_bytes,r.report,r.revision,d.packet FROM cv_versions v
+               JOIN tailored_cv_reports r ON r.version_id=v.id LEFT JOIN ats_documents d ON d.version_id=v.id
+               WHERE v.job_id=? AND v.id=?""",
             (id, version),
         ).fetchone()
         if not ver:
@@ -147,14 +148,18 @@ def promote_version(id: int, version: int):
             raise HTTPException(409, "La vacante cambió desde que se generó esta versión.")
         if sha256(ver["pdf_bytes"]).hexdigest() != ver["pdf_sha256"]:
             raise HTTPException(409, "Falló la verificación de integridad del PDF.")
-        report = json.loads(ver["report"])
+        try:
+            report = json.loads(ver["report"])
+            if not isinstance(report, dict):
+                raise ValueError("Invalid report")
+        except (ValueError, TypeError):
+            raise HTTPException(409, "No se pudo validar el reporte histórico.") from None
         ats = report.get("ats") or {}
         if ats.get("document_pass") is False:
             raise HTTPException(409, "La versión no superó la validación documental.")
         profile = load_profile()
-        from backend.mcp_cv import _resolve_email
-        from backend.mcp_cv import revision as cv_revision
-        from backend.mcp_cv_reports import revisions
+        from backend.mcp_cv_reports import _resolve_email, revisions
+        from backend.mcp_cv_reports import revision as cv_revision
 
         full_before = db.execute("SELECT * FROM jobs WHERE id=?", (id,)).fetchone()
         old_rev = ver["revision"]
@@ -166,18 +171,21 @@ def promote_version(id: int, version: int):
             raise HTTPException(409, "Cambió el perfil maestro. Regenera esta versión antes de promoverla.")
         cv_email = identities.resolve(db, id, profile.personal.get("email", ""))["cv"]
         analysis = json.loads(job["llm_rationale_json"] or "{}")
-        selected = set(bullet_ids)
-        matrix = [
-            dict(
-                name=r["name"],
-                critical=r["kind"] == "mandatory",
-                ids=["education"]
-                if r.get("evidence_relation") == "education" and r["status"] in ("met", "equivalent")
-                else sorted(set(r.get("evidence_ids") or []) & selected),
+        from backend.pipeline.assessment import assessment
+        from backend.pipeline.document_review import check_pdf
+
+        try:
+            document = check_pdf(
+                ver["pdf_bytes"], dict(full_before), analysis.get("requirements") or [], profile, bullet_ids, packet=ver["packet"]
             )
-            for r in analysis.get("requirements") or []
-            if r["kind"] != "contract"
-        ]
+        except (ValueError, KeyError, TypeError, AttributeError):
+            raise HTTPException(409, "No se pudieron validar los requisitos vigentes del PDF.") from None
+        if document["errors"]:
+            raise HTTPException(409, " ".join(document["errors"]))
+        decision = assessment(analysis)
+        if decision["decision"] != "clear":
+            raise HTTPException(409, "Requisitos pendientes: " + ", ".join(decision["blockers"] + decision["pending"]))
+        matrix = document["matrix"]
         analysis["cv_report"] = dict(
             source="mcp",
             version=version,

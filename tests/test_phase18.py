@@ -10,6 +10,7 @@ import httpx
 from fastapi import HTTPException
 from test_phase15 import isolated, seed
 from test_phase17 import example
+from test_pr2_ats8_regressions import pdf_bytes
 
 from backend.pipeline import final_review as review
 from backend.pipeline import narrative
@@ -25,8 +26,8 @@ class Preflight(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(self.db.close)
         seed(self.db)
         self.pdf = self.root / "1.pdf"
-        self.pdf.write_bytes(b"synthetic")
         self.profile = example()
+        self.pdf.write_bytes(pdf_bytes(self.profile.experiences[0].bullets[0].text))
         self.analysis = dict(
             track="backend_fullstack",
             requirements=[dict(kind="mandatory", status="met", name="Performance", evidence_ids=["b"])],
@@ -66,6 +67,27 @@ class Preflight(unittest.IsolatedAsyncioTestCase):
     def save(self, *answers):
         with self.db as db:
             db.execute("UPDATE applications SET drafted_answers_json=?", (json.dumps(answers),))
+
+    def test_rust_omitted_in_actual_document(self):
+        self.profile.experiences[0].bullets[0].text = "Implemented a Rust service."
+        self.analysis["requirements"] = [
+            dict(
+                name="Rust",
+                kind="mandatory",
+                status="met",
+                quote="Rust required",
+                quote_verified=True,
+                evidence_ids=["b"],
+                explanation="Verified",
+            )
+        ]
+        self.analysis["cv_report"]["narrative"]["sources"] = {"b": narrative.fingerprints(self.profile)["b"]}
+        self.profile.education = ""
+        self.pdf.write_bytes(pdf_bytes("Implemented a web service."))
+        self.analysis["cv_report"]["sha256"] = digest(self.pdf)
+        with self.db as db:
+            db.execute("UPDATE jobs SET description='Rust required',llm_rationale_json=? WHERE id=1", (json.dumps(self.analysis),))
+        self.assertTrue(any("Requisito obligatorio sin acreditar en el PDF: Rust" in error for error in self.inspect()["errors"]))
 
     def test_email_approval(self):
         self.profile.personal = {"email": "base@example.org"}
