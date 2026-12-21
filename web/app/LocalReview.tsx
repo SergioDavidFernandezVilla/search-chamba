@@ -72,8 +72,8 @@ export function Review({
         <>
           <p>
             Confirma condiciones personales sin incluir datos privados. Para una competencia técnica indica un
-            logro verificado; para formación o trayectoria puedes dejarlo sin vincular si consta en el perfil. La
-            revisión no cambia la afinidad inicial ni la elegibilidad geográfica.
+            logro verificado; para formación o trayectoria puedes dejarlo sin vincular si consta en el perfil.
+            La revisión no cambia la afinidad inicial ni la elegibilidad geográfica.
           </p>
           {choices.map((r) => (
             <details key={r.index}>
