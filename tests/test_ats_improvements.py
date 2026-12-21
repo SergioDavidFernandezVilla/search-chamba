@@ -13,6 +13,7 @@ from unittest.mock import patch
 import httpx
 import yaml
 from docx import Document
+from test_pr2_ats8_regressions import pdf_bytes as real_pdf
 
 from backend import ats_diagnostics, mcp_cv, migrations
 from backend.pipeline import (
@@ -252,7 +253,7 @@ class ATSApiAndPromotionTests(unittest.IsolatedAsyncioTestCase):
         db = self.enterContext(closing(database(db_path)))
         migrations.migrate(db)
         profile = sample_profile()
-        pdf_bytes = b"%PDF-1.7\n1 0 obj<<>>endobj\n"
+        pdf_bytes = real_pdf(profile.experiences[0].bullets[0].text)
         analysis = dict(
             track="backend_fullstack",
             decision="clear",
@@ -365,7 +366,7 @@ class ATSApiAndPromotionTests(unittest.IsolatedAsyncioTestCase):
 
                 current = mcp_cv.get_cv_report(1)
                 self.assertEqual(current["active_version"], version)
-                self.assertTrue(current["report"]["refresh_pending"])
+                self.assertEqual(current["report"]["keyword_overrides"], {"ci/cd": "ignored"})
                 self.assertEqual(mcp_cv.get_cv_report(1, version)["report"]["version"], version)
 
                 # Friendly filename on download.

@@ -28,6 +28,11 @@ export type Assessment = {
   decision?: string
   priority?: number | null
   coverage?: number | null
+  initial_fit_score?: number | null
+  verified_coverage?: number | null
+  evidence_adjusted_fit?: number | null
+  document_quality_score?: number | null
+  requires_review?: boolean
   threshold?: number
   freshness?: number
   blockers?: string[]
@@ -43,6 +48,21 @@ export type Assessment = {
     explanation: string
     evidence_ids: string[]
   }[]
+}
+
+export function FitSummary({ a, score }: { a: Assessment; score: number | null }) {
+  const initial = a.initial_fit_score ?? score
+  const verified = a.verified_coverage ?? a.coverage
+  return (
+    <span className="flex flex-col gap-1">
+      <small>Afinidad inicial {initial ?? '—'}/100</small>
+      <small>Cobertura verificada {verified == null ? '—' : verified + '%'}</small>
+      <small>Afinidad ajustada {a.evidence_adjusted_fit ?? '—'}/100</small>
+      {initial != null && initial >= 75 && (verified == null || verified < 50) && (
+        <small className="flags">Afinidad alta, evidencia insuficiente</small>
+      )}
+    </span>
+  )
 }
 
 export function Requirements({ a }: { a: Assessment }) {

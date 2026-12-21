@@ -168,7 +168,7 @@ def priority_at(value, start, end, kind):
     return kind
 
 
-def vocabulary(job, requirements, overrides=None):
+def vocabulary(job, requirements, overrides=None, *, preserve_groups=False):
     groups = {}
     other = set()
     sources = [normalized(clean(job.get(k))) for k in ("title", "description", "location")]
@@ -266,23 +266,34 @@ def vocabulary(job, requirements, overrides=None):
 
     # Apply explicit user keyword overrides (mandatory / preferred / ignored).
     effective = overrides if overrides is not None else (job.get("keyword_overrides") or {})
-    if effective:
-        norm_overrides = {canonical(k): v for k, v in effective.items() if v in ("mandatory", "preferred", "ignored")}
-        for options in list(groups):
-            decisions = {norm_overrides[canonical(t)] for t in options if canonical(t) in norm_overrides}
-            if not decisions:
-                continue
-            if "ignored" in decisions:
-                del groups[options]
-            elif "mandatory" in decisions:
-                groups[options] = "mandatory"
-            elif "preferred" in decisions:
-                groups[options] = "preferred"
-    return groups, sorted(other)
+    norm_overrides = {canonical(k): v for k, v in effective.items() if v in ("mandatory", "preferred", "ignored")}
+    classified_rows = []
+    for options, kind in groups.items():
+        group_override = norm_overrides.get(canonical(" / ".join(options))) if len(options) > 1 else None
+        if group_override == "ignored":
+            continue
+        active = tuple(t for t in options if norm_overrides.get(canonical(t)) != "ignored")
+        if not active:
+            continue
+        decisions = [norm_overrides.get(canonical(t)) for t in active]
+        if group_override == "mandatory" or "mandatory" in decisions:
+            kind = "mandatory"
+        elif group_override == "preferred" or all(v == "preferred" for v in decisions):
+            kind = "preferred"
+        classified_rows.append((active, kind))
+    if preserve_groups:
+        # Retain each original denominator entry even if a reduced OR
+        # now coincides with another singleton.
+        return classified_rows, sorted(other)
+    merged = {}
+    for options, kind in classified_rows:
+        if options not in merged or kind == "mandatory" or merged[options] == "review":
+            merged[options] = kind
+    return merged, sorted(other)
 
 
 def scan(job, requirements, text, *, overrides=None):
-    groups, other = vocabulary(job, requirements, overrides=overrides)
+    groups, other = vocabulary(job, requirements, overrides=overrides, preserve_groups=True)
     body = versionless(contextual(text))
     body_tokens = {canonical(m.group()) for m in GROUP.finditer(body)} | {canonical(m.group()) for m in PHRASE.finditer(body)}
     for m in GROUP.finditer(body):
@@ -304,7 +315,7 @@ def scan(job, requirements, text, *, overrides=None):
         return False
 
     rows = []
-    for options, kind in groups.items():
+    for options, kind in groups:
         hits = [word for word in options if present(word)]
         equivalents = []
         for word in options:

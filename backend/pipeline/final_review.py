@@ -11,6 +11,7 @@ from . import claims
 from . import form_questions as forms
 from .assessment import assessment
 from .cv_quality import achievements, digest, incomplete
+from .document_review import check_pdf
 from .narrative import fingerprints
 
 
@@ -94,7 +95,7 @@ def check_answer(answer, facts, limits, job, errors, warnings, index):
 
 def inspect(db, job_id, folder, profile, threshold):
     row = db.execute(
-        """SELECT j.id,j.title,j.description,j.url,j.content_hash,j.status,j.match_score,
+        """SELECT j.id,j.title,j.description,j.location,j.url,j.content_hash,j.status,j.match_score,
         j.remote_eligible,j.llm_rationale_json,c.name,c.ats,c.active,j.duplicate_of,
         EXISTS(SELECT 1 FROM jobs s WHERE s.duplicate_of=j.id AND s.status='submitted') sent_copy,
         a.resume_pdf_path,a.selected_bullets_json,
@@ -144,6 +145,27 @@ def inspect(db, job_id, folder, profile, threshold):
         or report.get("pages") != 1
     ):
         errors.append("Regenera el PDF de una página y valida su contenido.")
+    if pdf.is_file():
+        packet = None
+        if report.get("version"):
+            stored = db.execute(
+                """SELECT d.packet FROM ats_documents d JOIN cv_versions v ON v.id=d.version_id
+                WHERE v.job_id=? AND v.id=?""",
+                (job_id, report["version"]),
+            ).fetchone()
+            packet = stored[0] if stored else None
+        try:
+            document = check_pdf(
+                pdf.read_bytes(),
+                dict(row),
+                analysis.get("requirements", []),
+                profile,
+                json.loads(row["selected_bullets_json"] or "[]"),
+                packet=packet,
+            )
+            errors.extend(document["errors"])
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            errors.append("No se pudo validar el texto del PDF.")
     position = report.get("positioning") or {}
     story = position.get("story") or {}
     if story and (

@@ -9,7 +9,7 @@ from backend import ai_usage, preferences
 from backend.history import VERSION
 from backend.settings import PLACEHOLDER, request_settings
 
-from .assessment import SEP, TECH, Requirement, assessment, audit
+from .assessment import SEP, TECH, Requirement, assessment, audit, fit_metrics
 from .ghost_filter import clean
 from .ghost_filter import reject as reject
 from .privacy import outbound
@@ -50,9 +50,12 @@ class Score(Strict):
     def record(self):
         data = {**self.model_dump(), "requirements": self._checked, "algorithm": VERSION, **self._version}
         data["matched_requirements"] = [r["name"] for r in self._checked if r["status"] in ("met", "equivalent")]
+        verified = assessment(data)
         return {
             **data,
-            **assessment(data),
+            **verified,
+            **fit_metrics(self.match_score, data, verified["coverage"]),
+            "requires_review": verified["decision"] in ("review", "blocked"),
             "band": band(self.match_score),
             "summary": ", ".join(data["matched_requirements"]) or "Sin coincidencias verificadas",
             "missing_keywords": self.missing_critical_requirements,

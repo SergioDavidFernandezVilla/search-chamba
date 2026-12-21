@@ -74,6 +74,7 @@ def describe(row, detail=False, revision=None):
     result.update(
         id=job["id"],
         score=score,
+        **{k: rank.get(k) for k in ("initial_fit_score", "verified_coverage", "evidence_adjusted_fit", "document_quality_score")},
         remote=text(job["remote_eligible"]) or None,
         published_at=text(job["published_at"]) or None,
         first_seen_at=text(job["first_seen_at"]),

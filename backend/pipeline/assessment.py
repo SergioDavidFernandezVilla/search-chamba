@@ -123,6 +123,24 @@ def assessment(analysis):
     }
 
 
+def fit_metrics(score, analysis, coverage=None):
+    """Separate initial fit, verified evidence and document readability."""
+    if coverage is None:
+        coverage = assessment(analysis)["coverage"]
+    report = analysis.get("cv_report") or {}
+    quality = (report.get("ats") or {}).get("readability")
+    if report.get("errors") and (report.get("sha256") or quality is not None):
+        quality = 0
+    elif quality is None and report.get("sha256") and report.get("pages") == 1 and report.get("errors") == []:
+        quality = 100
+    return dict(
+        initial_fit_score=score,
+        verified_coverage=coverage,
+        evidence_adjusted_fit=round(score * (coverage or 0) / 100) if score is not None else None,
+        document_quality_score=quality,
+    )
+
+
 def outdated(analysis, profile_revision=None):
     from backend.history import VERSION
 
@@ -182,6 +200,8 @@ def priority(job, analysis, threshold, now=None, revision=None):
     value = round(base_score(job["match_score"], result["coverage"]) + freshness)
     return {
         **result,
+        **fit_metrics(job["match_score"], analysis, result["coverage"]),
+        "requires_review": decision in ("review", "blocked"),
         "decision": decision,
         "priority": value if prioritize else None,
         "freshness": freshness,

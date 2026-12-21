@@ -31,7 +31,19 @@ def combinations(texts, requirements, targets, literal, limit, budget, *, width=
         linked, hits, _ = features[key]
         return -weight(linked), -len(hits), len(texts[key]), key
 
-    keys = sorted(features, key=priority)[:64]
+    ranked = sorted(features, key=priority)
+    reserved = []
+    represented = set()
+    # One representative for each uncovered requirement before global truncation.
+    for i in sorted(range(len(rows)), key=lambda i: (-weights[i], i)):
+        if i in represented or len(reserved) == 64:
+            continue
+        candidate = next((key for key in ranked if i in features[key][0]), None)
+        if candidate is not None:
+            reserved.append(candidate)
+            represented.update(features[candidate][0])
+    reserved_set = set(reserved)
+    keys = (reserved + [key for key in ranked if key not in reserved_set])[:64]
     finalists = {}
     beam = {(): (frozenset(), frozenset(), 0, 0)}
     for _ in range(min(limit, len(keys))):
