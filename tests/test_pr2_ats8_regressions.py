@@ -61,6 +61,8 @@ class OptimizerTests(unittest.TestCase):
         self.assertEqual((after["found"], after["total"], after["percent"]), (2, 4, 50))
         self.assertIn("python", after["missing"])
         self.assertEqual((both["found"], both["total"], both["percent"]), (2, 3, 66))
+        explicit = scan(job, rows, "Rust SQL", overrides={"Go / Python": "ignored"})
+        self.assertEqual((explicit["found"], explicit["total"], explicit["percent"]), (2, 3, 66))
 
     def test_fit_metrics(self):
         job = dict(match_score=100, remote_eligible="confirmed")
