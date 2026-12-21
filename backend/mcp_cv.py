@@ -94,7 +94,7 @@ def spanish_project_line(bullet, forbidden):
     verbs = {"Built": "Desarrollé", "Implemented": "Implementé", "Designed": "Diseñé", "Developed": "Desarrollé"}
     objects = {"a REST API": "una API REST", "a web application": "una aplicación web", "unit tests": "pruebas unitarias"}
     match = re.fullmatch(
-        r"(Built|Implemented|Designed|Developed|Wrote) (a REST API|a web application|(?:[1-9]\d{0,5} )?(?:unit|integration) tests) "
+        r"(Built|Implemented|Designed|Developed|Wrote) (a REST API|a web application|(?:[1-9]\d{0,5} )?(?:unit|integration|unit and integration) tests) "
         r"(?:with|using|in) (.+?)\.?",
         bullet.text,
     )
@@ -102,9 +102,15 @@ def spanish_project_line(bullet, forbidden):
         return None
     verb, target, stack = match.groups()
     if target.endswith(" tests"):
-        count, _, kind = target.removesuffix(" tests").rpartition(" ")
-        noun = "pruebas unitarias" if kind == "unit" else "pruebas de integración"
-        objects[target] = f"{count} {noun}".strip()
+        count, _, kind = target.removesuffix(" tests").partition(" ")
+        if not count.isdigit():
+            count, kind = "", target.removesuffix(" tests")
+        nouns = {
+            "unit": "pruebas unitarias",
+            "integration": "pruebas de integración",
+            "unit and integration": "pruebas unitarias y de integración",
+        }
+        objects[target] = f"{count} {nouns[kind]}".strip()
     elif verb == "Wrote":
         return None
     verbs["Wrote"] = "Escribí"

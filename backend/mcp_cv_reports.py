@@ -143,23 +143,45 @@ def reports(db, job_id, *, version=None):
         current = revisions(job, profile)
     except (OSError, ValueError):
         current = None
-    results = [
-        dict(
-            json.loads(r["report"]),
-            version=r["id"],
-            created_at=r["created_at"],
-            stale=not current or r["revision"] not in current,
-            reviewer=r["reviewer"],
-            review=json.loads(r["critique"] or "null"),
-            sent_format=r["format"],
-            achievements=(json.loads(r["packet"] or "{}").get("achievements") if r["packet"] else None),
+    results = []
+    valid_rows = []
+    for row in rows:
+        try:
+            item = json.loads(row["report"] or "null")
+        except json.JSONDecodeError:
+            item = None
+        if not isinstance(item, dict):
+            if version is not None:
+                raise LookupError("El informe de esta versión está dañado.")
+            continue
+        try:
+            packet = json.loads(row["packet"] or "{}")
+        except json.JSONDecodeError:
+            packet = None
+        try:
+            review = json.loads(row["critique"] or "null")
+        except json.JSONDecodeError:
+            review = None
+        incomplete = not isinstance(packet, dict)
+        item.update(
+            version=row["id"],
+            created_at=row["created_at"],
+            stale=not current or row["revision"] not in current,
+            reviewer=row["reviewer"],
+            review=review,
+            sent_format=row["format"],
+            achievements=None if incomplete else packet.get("achievements"),
         )
-        for r in rows
-    ]
+        if incomplete:
+            item["refresh_pending"] = True
+        results.append(item)
+        valid_rows.append(row)
     if current is not None:
         analysis_overrides = (json.loads(job["llm_rationale_json"] or "{}")).get("keyword_overrides") or {}
         want_hash = _overrides_hash(analysis_overrides)
-        for item, row in zip(results, rows, strict=True):
+        for item, row in zip(results, valid_rows, strict=True):
+            if item.get("refresh_pending"):
+                continue
             ats = item.get("ats") or {}
             old_fit = (item.get("diagnosis") or {}).get("version") == 6
             if old_fit or item.get("semantic_version") != ats4.VERSION or ats.get("overrides_hash") != want_hash:
