@@ -90,8 +90,7 @@ def constraints_match(requirement, evidence):
     for tool, version in VERSIONED.findall(requirement):
         reported = [v for name, v in VERSIONED.findall(evidence) if name == tool]
         if reported and not any(
-            v.split(".")[0] == version.split(".")[0]
-            and (len(version.split(".")) == 1 or v == version or v.startswith(version + "."))
+            v.split(".")[0] == version.split(".")[0] and (len(version.split(".")) == 1 or v == version or v.startswith(version + "."))
             for v in reported
         ):
             return False

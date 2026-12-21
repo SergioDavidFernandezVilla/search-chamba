@@ -139,8 +139,10 @@ def location_barrier(location, description):
         body,
         re.I,
     )
-    if modality and not re.search(r"\b(?:or remote|o remoto|not|no)\s*$", body[:modality.start()], re.I) and not re.match(
-        r"\s*(?:or remote|o remoto)", body[modality.end():], re.I
+    if (
+        modality
+        and not re.search(r"\b(?:or remote|o remoto|not|no)\s*$", body[: modality.start()], re.I)
+        and not re.match(r"\s*(?:or remote|o remoto)", body[modality.end() :], re.I)
     ):
         return modality.group()
     if re.search(r"\b(?:reside|live|located|based) in [^.;]{0,95}\b(?:m[eé]xico|latam|mx|americas)\b", body, re.I):
