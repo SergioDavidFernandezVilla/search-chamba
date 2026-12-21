@@ -9,7 +9,7 @@ from backend import favorites, history
 from backend.api_dependencies import connect
 from backend.autofill.runner import trusted
 from backend.pipeline import final_review, review, strategy
-from backend.pipeline.assessment import current_revision, fit_metrics, priority
+from backend.pipeline.assessment import current_revision, fit_metrics, outdated, priority
 from backend.pipeline.cv_quality import digest
 from backend.profile import load_profile
 from backend.queue_rank import queue_rank
@@ -31,7 +31,8 @@ def item(row, projects, revision=None):
         result = strategy.evaluate(data, data["analysis"], projects, raw)
         if result:
             data["analysis"]["strategy"] = result
-    data["analysis"].update(fit_metrics(data.get("match_score"), data["analysis"]))
+    if data.get("match_score") is None:
+        data["analysis"].update(fit_metrics(None, data["analysis"]))
     return {k: v for k, v in data.items() if not k.startswith("strategy_")}
 
 
@@ -253,7 +254,7 @@ def screen_jobs(view):
                 """SELECT j.id,j.title,c.name company,j.status,j.match_score,j.remote_eligible,
                 j.published_at,j.first_seen_at,v.state availability,
                 json_extract(j.llm_rationale_json,'$.track') track,
-                json_extract(j.llm_rationale_json,'$.requirements') requirements"""
+                j.llm_rationale_json"""
                 + base
                 + " WHERE "
                 + VISIBLE
@@ -262,9 +263,13 @@ def screen_jobs(view):
                 AND j.match_score IS NOT NULL ORDER BY j.match_score DESC,j.first_seen_at DESC,j.id"""
             )
             result = []
+            revision = current_revision()
             for row in rows:
                 data = dict(row)
-                data["analysis"] = dict(track=data.pop("track"), requirements=json.loads(data.pop("requirements") or "[]"))
+                analysis = json.loads(data.pop("llm_rationale_json") or "{}")
+                if revision is None or outdated(analysis, revision):
+                    continue
+                data["analysis"] = dict(track=data.pop("track"), requirements=analysis.get("requirements") or [])
                 data["analysis"].update(fit_metrics(data.get("match_score"), data["analysis"]))
                 result.append(data)
             return result
@@ -298,6 +303,9 @@ def screen_jobs(view):
                     "strategy",
                     "initial_fit_score",
                     "verified_coverage",
+                    "historical_verified_coverage",
+                    "historical_evidence_adjusted_fit",
+                    "needs_reevaluation",
                     "evidence_adjusted_fit",
                     "document_quality_score",
                     "requires_review",

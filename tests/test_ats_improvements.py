@@ -250,10 +250,13 @@ class ATSApiAndPromotionTests(unittest.IsolatedAsyncioTestCase):
         tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
         db_path = tmp / "test.db"
         resumes_dir = tmp / "resumes"
-        profile_path = Path("config/master_profile.example.yaml").resolve()
+        profile_path = tmp / "profile.yaml"
         db = self.enterContext(closing(database(db_path)))
         migrations.migrate(db)
         profile = sample_profile()
+        profile.experiences[0].company = "Example Corp"
+        profile.experiences[0].bullets[0].text = "Implemented Python and Rust API for Example Corp."
+        profile_path.write_text(yaml.safe_dump(profile.model_dump(mode="json")), encoding="utf8")
         pdf_bytes = real_pdf(profile.experiences[0].bullets[0].text)
         analysis = dict(
             track="backend_fullstack",
@@ -303,12 +306,21 @@ class ATSApiAndPromotionTests(unittest.IsolatedAsyncioTestCase):
             draft = mcp_cv.Draft(
                 language="en",
                 headline="Backend Engineer",
-                summary="Software engineer building FastAPI services with Python.",
+                summary="Software engineer building API services with Python.",
                 skills=["Python"],
                 bullets=[mcp_cv.Line(id="exp_acme_b1")],
             )
             first = mcp_cv.generate_cv(1, ctx["revision"], "gemini", "test", draft)
             self.assertTrue(first["changed"])
+            from backend.mcp_ats import get_blind_cv
+
+            packet = get_blind_cv(1, first["version"], "codex")["data"]
+            self.assertEqual(packet["achievements"], ["Implemented Python and Rust API for [omitido]."])
+            self.assertNotIn("Example Corp.", json.dumps(packet))
+            self.assertNotIn("local_achievements", first["report"])
+            with closing(fake_connect()) as conn:
+                stored = json.loads(conn.execute("SELECT report FROM tailored_cv_reports").fetchone()[0])
+                self.assertEqual(stored["local_achievements"], [profile.experiences[0].bullets[0].text])
             # Duplicate PDF returns changed=False without IntegrityError.
             dup = mcp_cv.generate_cv(1, ctx["revision"], "gemini", "test", draft)
             self.assertFalse(dup["changed"])

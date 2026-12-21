@@ -162,12 +162,13 @@ export function WorkspaceShell() {
     router.push(screenPath(next))
   }
 
-  async function action(fn: () => Promise<void>) {
+  async function action(fn: () => Promise<void>, propagate = false) {
     setBusy(true)
     setError('')
     try {
       await fn()
     } catch (err) {
+      if (propagate) throw err
       problem(err)
     } finally {
       setBusy(false)

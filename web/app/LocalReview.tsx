@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import type { Assessment } from './Requirements'
-import type { RequestFn } from './api'
+import { ApiError, errorMessage, type RequestFn } from './api'
 const labels: Record<string, string> = {
   met: 'Cumplido',
   missing: 'No cumplido',
   unknown: 'Por confirmar',
   equivalent: 'Equivalente',
 }
+type ReviewFeedback = { index: number; message: string; pending?: Record<string, unknown> }
+type ProofGroup = { confidential?: boolean; bullets: { id: string; text: string; verified: boolean }[] }
 type Log = {
   name: string
   reviewed_at: string
@@ -24,7 +26,7 @@ export function Review({
 }: {
   job: { id: number; analysis: Assessment; revision: string; status: string }
   request: RequestFn
-  save: (v: unknown) => void
+  save: (v: unknown) => Promise<void>
   busy: boolean
 }) {
   const [facts, setFacts] = useState<{ id: string; text: string }[]>()
@@ -32,15 +34,28 @@ export function Review({
     if (facts) return
     try {
       const { profile } = await request('/profile/view', 'POST')
-      setFacts(
-        [...profile.experiences, ...profile.projects].flatMap((g) => g.bullets).filter((b) => b.verified),
-      )
+      const groups: ProofGroup[] = [...profile.experiences, ...profile.projects]
+      const publicGroups = groups.filter((g) => !g.confidential)
+      setFacts(publicGroups.flatMap((g) => g.bullets).filter((b) => b.verified))
     } catch {
       fail(true)
     }
   }
   const [log, show] = useState<Log[]>()
   const [error, fail] = useState(false)
+  const [feedback, setFeedback] = useState<ReviewFeedback>()
+  async function submit(index: number, values: Record<string, unknown>) {
+    setFeedback(undefined)
+    try {
+      await save(values)
+    } catch (err) {
+      setFeedback({
+        index,
+        message: errorMessage(err),
+        pending: err instanceof ApiError && err.code === 'semantic_mismatch' ? values : undefined,
+      })
+    }
+  }
   const choices = (job.analysis.requirements || [])
     .map((r, index) => ({ ...r, index }))
     .filter((r) => r.quote_verified && ['mandatory', 'contract'].includes(r.kind))
@@ -66,15 +81,21 @@ export function Review({
               </summary>
               <blockquote>{r.quote}</blockquote>
               <form
+                onChange={() => setFeedback(undefined)}
                 onSubmit={(e) => {
                   e.preventDefault()
                   const values = Object.fromEntries(new FormData(e.currentTarget))
-                  save({ ...values, revision: job.revision, index: r.index })
+                  void submit(r.index, {
+                    ...values,
+                    force_override: false,
+                    revision: job.revision,
+                    index: r.index,
+                  })
                 }}
               >
                 <label>
                   Decisión
-                  <select required name="decision" defaultValue="">
+                  <select required name="decision" defaultValue="" disabled={busy}>
                     <option value="" disabled>
                       Selecciona una opción
                     </option>
@@ -86,7 +107,7 @@ export function Review({
                 {r.kind === 'mandatory' && (
                   <label>
                     Logro verificado para confirmar
-                    <select name="evidence_id" defaultValue="">
+                    <select name="evidence_id" defaultValue="" disabled={busy}>
                       <option value="">Sin vincular</option>
                       {facts?.map((b) => (
                         <option key={b.id} value={b.id}>
@@ -98,12 +119,54 @@ export function Review({
                 )}
                 <label>
                   Motivo local
-                  <input name="reason" maxLength={500} required autoComplete="off" />
+                  <input name="reason" maxLength={500} required autoComplete="off" disabled={busy} />
                 </label>
                 <button className="primary" disabled={busy}>
                   Registrar revisión
                 </button>
               </form>
+              {feedback?.index === r.index && (
+                <>
+                  <p role="alert">{feedback.message}</p>
+                  {feedback.pending && (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        const input = e.currentTarget.elements.namedItem('override_reason')
+                        if (!(input instanceof HTMLInputElement)) return
+                        const reason = input.value.trim()
+                        if (!reason) {
+                          input.setCustomValidity('Escribe un motivo para confirmar el override.')
+                          input.reportValidity()
+                          return
+                        }
+                        void submit(r.index, {
+                          ...feedback.pending,
+                          force_override: true,
+                          override_reason: reason,
+                        })
+                      }}
+                    >
+                      <label>
+                        Motivo del override (obligatorio)
+                        <input
+                          name="override_reason"
+                          maxLength={500}
+                          required
+                          autoComplete="off"
+                          onInput={(e) => e.currentTarget.setCustomValidity('')}
+                        />
+                      </label>
+                      <button className="primary" disabled={busy}>
+                        Confirmar pese a discrepancia semántica
+                      </button>
+                      <button type="button" disabled={busy} onClick={() => setFeedback(undefined)}>
+                        Cancelar override
+                      </button>
+                    </form>
+                  )}
+                </>
+              )}
             </details>
           ))}
         </>

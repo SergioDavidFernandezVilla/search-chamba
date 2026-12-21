@@ -10,6 +10,7 @@ from unittest.mock import patch
 import fitz
 from fastapi import HTTPException
 
+from backend.history import VERSION
 from backend.pipeline.assessment import priority
 from backend.pipeline.ats8 import combinations
 from backend.pipeline.ats_keywords import scan
@@ -76,6 +77,19 @@ class OptimizerTests(unittest.TestCase):
         self.assertEqual((complete["initial_fit_score"], complete["verified_coverage"], complete["evidence_adjusted_fit"]), (100, 100, 100))
         self.assertEqual(complete["decision"], "clear")
 
+    def test_stale_metrics_preserve_history(self):
+        job = dict(match_score=100, remote_eligible="confirmed")
+        row = requirement("Rust", "b")
+        stale = priority(
+            dict(job, status="scored"), dict(requirements=[row], algorithm=VERSION, profile_revision="old"), 75, revision="new"
+        )
+        self.assertTrue(stale["needs_reevaluation"])
+        self.assertIsNone(stale["priority"])
+        self.assertIsNone(stale["verified_coverage"])
+        self.assertIsNone(stale["evidence_adjusted_fit"])
+        self.assertEqual(stale["historical_verified_coverage"], 100)
+        self.assertEqual(stale["historical_evidence_adjusted_fit"], 100)
+
 
 class DocumentTests(unittest.TestCase):
     def setUp(self):
@@ -100,8 +114,22 @@ class DocumentTests(unittest.TestCase):
         self.assertEqual(check_pdf(self.bad, *args, packet=rewritten)["missing"], ["Rust"])
         self.assertTrue(check_pdf(b"invalid", *args)["errors"])
 
+    def test_redacted_packet_local_wording(self):
+        from backend.pipeline.privacy import redact, sensitive_names
+
+        self.profile.experiences[0].company = "Example Corp"
+        text = "Implemented Rust API for Example Corp."
+        self.bullet.text = text
+        packet = json.dumps({"achievements": [redact(text, sensitive_names(self.profile))]})
+        self.assertEqual(json.loads(packet)["achievements"], ["Implemented Rust API for [omitido]."])
+        self.assertNotIn("Example Corp.", packet)
+        result = check_pdf(pdf_bytes(text), self.job, [self.row], self.profile, [self.bullet.id], packet=packet, local_achievements=[text])
+        self.assertEqual(result["errors"], [])
+        self.assertEqual(check_pdf(pdf_bytes(text), self.job, [self.row], self.profile, [self.bullet.id], packet=packet)["errors"], [])
+
     def test_promote_real_pdf_required(self):
         from backend import migrations
+        from backend.dynamic import fingerprint
         from backend.mcp_cv_reports import revision
         from backend.routers import jobs
 
@@ -149,8 +177,127 @@ class DocumentTests(unittest.TestCase):
                 with closing(connect()) as db:
                     self.assertEqual(db.execute("SELECT status FROM jobs").fetchone()[0], "scored")
                     self.assertFalse((output / "1.pdf").exists())
+                with self.assertRaises(HTTPException) as obsolete:
+                    jobs.promote_version(1, 2)
+                self.assertIn("Reevalúa", obsolete.exception.detail)
+                with closing(connect()) as db, db:
+                    data = json.dumps(dict(requirements=[self.row], algorithm=VERSION, profile_revision=fingerprint(self.profile)))
+                    db.execute("UPDATE jobs SET llm_rationale_json=?", (data,))
+                    current = revision(dict(db.execute("SELECT * FROM jobs WHERE id=1").fetchone()), self.profile)
+                    db.execute("UPDATE tailored_cv_reports SET revision=?", (current,))
                 jobs.promote_version(1, 2)
+                from backend.pipeline.final_review import inspect
+
+                with closing(connect()) as db, db:
+                    self.assertFalse(inspect(db, 1, output, self.profile, 75)["errors"])
+                for field, value, expected in (
+                    ("algorithm", None, "Reevalúa"),
+                    ("algorithm", "old", "Reevalúa"),
+                    ("profile_revision", None, "Reevalúa"),
+                    ("profile_revision", "old", "Reevalúa"),
+                    ("remote_eligible", "incompatible", "geográfica"),
+                    ("match_score", 0, "umbral"),
+                ):
+                    with self.subTest(field=field, value=value):
+                        with closing(connect()) as db, db:
+                            original = dict(db.execute("SELECT * FROM jobs WHERE id=1").fetchone())
+                            raw = json.loads(original["llm_rationale_json"])
+                            if field in ("algorithm", "profile_revision"):
+                                raw[field] = value
+                                db.execute("UPDATE jobs SET llm_rationale_json=?", (json.dumps(raw),))
+                            elif field == "remote_eligible":
+                                db.execute("UPDATE jobs SET remote_eligible=?", (value,))
+                            else:
+                                db.execute("UPDATE jobs SET match_score=?", (value,))
+                            current = revision(dict(db.execute("SELECT * FROM jobs WHERE id=1").fetchone()), self.profile)
+                            db.execute("UPDATE tailored_cv_reports SET revision=?", (current,))
+                            errors = inspect(db, 1, output, self.profile, 75)["errors"]
+                            self.assertTrue(any(expected in error for error in errors), errors)
+                        with self.assertRaises(HTTPException) as rejected:
+                            jobs.promote_version(1, 2)
+                        self.assertIn(expected, rejected.exception.detail)
+                        with closing(connect()) as db, db:
+                            db.execute(
+                                "UPDATE jobs SET llm_rationale_json=?,remote_eligible=?,match_score=?",
+                                (original["llm_rationale_json"], original["remote_eligible"], original["match_score"]),
+                            )
+                            current = revision(dict(db.execute("SELECT * FROM jobs WHERE id=1").fetchone()), self.profile)
+                            db.execute("UPDATE tailored_cv_reports SET revision=?", (current,))
                 with closing(connect()) as db:
                     self.assertEqual(db.execute("SELECT status FROM jobs").fetchone()[0], "ready_for_review")
                     self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
                 self.assertEqual((output / "1.pdf").read_bytes(), self.good)
+
+    def manual_fixture(self):
+        from backend import migrations
+        from backend.pipeline.review import Review, revision
+        from backend.routers import review as router
+
+        self.bullet.text = "Implemented Python API."
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        path = Path(tmp) / "review.db"
+
+        def connect():
+            db = sqlite3.connect(path)
+            db.row_factory = sqlite3.Row
+            return db
+
+        row = dict(self.row, status="unknown", evidence_ids=[])
+        data = json.dumps(dict(requirements=[row], algorithm=VERSION))
+        with closing(connect()) as db, db:
+            migrations.migrate(db)
+            db.execute("INSERT INTO companies VALUES(1,'Example','lever','example',1,NULL)")
+            db.execute(
+                """INSERT INTO jobs(id,company_id,external_id,title,location,url,description,content_hash,
+                first_seen_at,status,match_score,remote_eligible,llm_rationale_json)
+                VALUES(1,1,'1','Engineer','Mexico','https://example.org','Rust required','hash','now','scored',100,'confirmed',?)""",
+                (data,),
+            )
+        change = Review(index=0, revision=revision("hash", data), decision="met", evidence_id=self.bullet.id, reason="Manual")
+        self.enterContext(patch.object(router, "connect", connect))
+        self.enterContext(patch.object(router, "load_profile", return_value=self.profile))
+        return router, change, connect
+
+    def test_manual_semantic_mismatch_rejected(self):
+        router, change, connect = self.manual_fixture()
+        for updates in ({}, {"force_override": True, "override_reason": "   "}):
+            with self.subTest(updates=updates), self.assertRaises(HTTPException) as mismatch:
+                router.review_requirement(1, change.model_copy(update=updates))
+            self.assertEqual(mismatch.exception.detail["code"], "semantic_mismatch")
+        with closing(connect()) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM requirement_reviews").fetchone()[0], 0)
+
+    def test_manual_override_records_reason(self):
+        router, change, connect = self.manual_fixture()
+        forced = change.model_copy(update={"force_override": True, "override_reason": "Reviewed by candidate"})
+        self.assertEqual(router.review_requirement(1, forced)["decision"], "clear")
+        with closing(connect()) as db:
+            saved = json.loads(db.execute("SELECT llm_rationale_json FROM jobs").fetchone()[0])
+            self.assertTrue(saved["requirements"][0]["manual_override"])
+            self.assertIn("Override manual: Reviewed by candidate", db.execute("SELECT reason FROM requirement_reviews").fetchone()[0])
+
+    def test_confidential_evidence_never_overridden(self):
+        router, change, connect = self.manual_fixture()
+        project = self.profile.projects[0]
+        project.confidential = True
+        secret = project.bullets[0]
+        secret.verified = True
+        forced = change.model_copy(update={"force_override": True, "override_reason": "Manual", "evidence_id": secret.id})
+        with self.assertRaises(HTTPException) as rejected:
+            router.review_requirement(1, forced)
+        self.assertEqual(rejected.exception.detail["code"], "invalid_evidence")
+        with closing(connect()) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM requirement_reviews").fetchone()[0], 0)
+
+    def test_nonexistent_and_unverified_evidence_never_overridden(self):
+        router, change, connect = self.manual_fixture()
+        self.bullet.verified = False
+        for key in (self.bullet.id, "not-a-real-bullet"):
+            for force in (False, True):
+                with self.subTest(key=key, force=force), self.assertRaises(HTTPException) as rejected:
+                    router.review_requirement(
+                        1, change.model_copy(update={"force_override": force, "override_reason": "Manual", "evidence_id": key})
+                    )
+                self.assertEqual(rejected.exception.detail["code"], "invalid_evidence")
+        with closing(connect()) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM requirement_reviews").fetchone()[0], 0)

@@ -13,7 +13,7 @@ from pydantic import Field
 
 from backend import evaluation, favorites, intelligence, learning
 from backend.job_queries import VISIBLE
-from backend.pipeline.assessment import current_revision, priority
+from backend.pipeline.assessment import current_revision, outdated, priority
 from backend.pipeline.ghost_filter import clean
 from backend.pipeline.privacy import redact
 from backend.settings import settings
@@ -74,7 +74,17 @@ def describe(row, detail=False, revision=None):
     result.update(
         id=job["id"],
         score=score,
-        **{k: rank.get(k) for k in ("initial_fit_score", "verified_coverage", "evidence_adjusted_fit", "document_quality_score")},
+        **{
+            k: rank.get(k)
+            for k in (
+                "initial_fit_score",
+                "verified_coverage",
+                "evidence_adjusted_fit",
+                "document_quality_score",
+                "historical_verified_coverage",
+                "historical_evidence_adjusted_fit",
+            )
+        },
         remote=text(job["remote_eligible"]) or None,
         published_at=text(job["published_at"]) or None,
         first_seen_at=text(job["first_seen_at"]),
@@ -206,6 +216,7 @@ def get_skill_gaps(minimum_score: Annotated[int, Field(ge=0, le=100)] = 55, limi
     """Agrupa brechas técnicas con cita verificada en vacantes activas compatibles. Desconocido no equivale a faltante."""
     gaps: Counter[tuple[Any, Any]] = Counter()
     with reader() as db:
+        revision = current_revision()
         for row in db.execute(
             SUMMARY
             + """ AND j.status IN ('scored','ready_for_review')
@@ -213,7 +224,10 @@ def get_skill_gaps(minimum_score: Annotated[int, Field(ge=0, le=100)] = 55, limi
             (minimum_score,),
         ):
             unique = set()
-            for r in json.loads(row["llm_rationale_json"] or "{}").get("requirements") or []:
+            analysis = json.loads(row["llm_rationale_json"] or "{}")
+            if revision is None or outdated(analysis, revision):
+                continue
+            for r in analysis.get("requirements") or []:
                 if (
                     r.get("kind") != "contract"
                     and r.get("quote_verified") is True

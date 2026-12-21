@@ -45,6 +45,13 @@ class Protocol(unittest.IsolatedAsyncioTestCase):
         self.file = root / "jobs.db"
         self.enterContext(patch.dict(os.environ, DATABASE_PATH=str(self.file)))
         self.enterContext(patch.object(mcp_tools.settings, "database_path", self.file))
+        from backend.dynamic import fingerprint
+        from backend.profile import load_profile
+
+        profile_path = Path("config/master_profile.example.yaml").resolve()
+        self.enterContext(patch.dict(os.environ, MASTER_PROFILE_PATH=str(profile_path)))
+        self.enterContext(patch.object(mcp_tools.settings, "master_profile_path", profile_path))
+        current = fingerprint(load_profile())
         db = sqlite3.connect(self.file)
         migrations.migrate(db)
         with db:
@@ -52,6 +59,7 @@ class Protocol(unittest.IsolatedAsyncioTestCase):
             raw = json.dumps(
                 dict(
                     algorithm=history.VERSION,
+                    profile_revision=current,
                     core_stack_match=32,
                     summary="SECRET_INTERNAL",
                     requirements=[
@@ -86,15 +94,42 @@ class Protocol(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(tool.annotations.read_only_hint)
             self.assertFalse(tool.annotations.destructive_hint)
             self.assertFalse(tool.annotations.open_world_hint)
+        metric_fields = {
+            "initial_fit_score",
+            "verified_coverage",
+            "evidence_adjusted_fit",
+            "historical_verified_coverage",
+            "historical_evidence_adjusted_fit",
+            "needs_reevaluation",
+            "document_quality_score",
+            "priority",
+        }
+
+        def serialized_metrics(result):
+            self.assertFalse(result.is_error)
+            payload = result.structured_content
+            self.assertEqual(json.loads(result.content[0].text), payload)
+            for item in payload.get("items", [payload]):
+                self.assertTrue(metric_fields <= item.keys(), item)
+            return payload
+
         results = {}
         for name, params in CALLS.items():
             result = await client.call_tool(name, params)
             self.assertFalse(result.is_error, (name, result.content))
             for value in ("SECRET_INTERNAL", "a@example.org", "/private", str(self.file)):
                 self.assertNotIn(value, result.model_dump_json())
-            results[name] = result.structured_content
+            if name in ("search_jobs", "get_job_details", "get_daily_priorities", "explain_match", "compare_jobs"):
+                results[name] = serialized_metrics(result)
+            else:
+                results[name] = result.structured_content
         self.assertEqual(results["search_jobs"]["next_offset"], 1)
         self.assertEqual(results["get_job_details"]["score"], 90)
+        self.assertEqual(results["get_job_details"]["initial_fit_score"], 90)
+        self.assertEqual(results["get_job_details"]["verified_coverage"], 0)
+        self.assertEqual(results["get_job_details"]["evidence_adjusted_fit"], 0)
+        self.assertIsNone(results["get_job_details"]["historical_verified_coverage"])
+        self.assertFalse(results["get_job_details"]["needs_reevaluation"])
         self.assertEqual(results["get_daily_priorities"]["items"][0]["id"], 1)
         self.assertEqual(results["explain_match"]["components"]["core_stack_match"], 32)
         self.assertEqual(len(results["compare_jobs"]["items"]), 2)
@@ -113,6 +148,28 @@ class Protocol(unittest.IsolatedAsyncioTestCase):
             self.assertTrue((await client.call_tool(name, args)).is_error)
         missing = await client.call_tool("get_job_details", {"job_id": 999})
         self.assertIn("no está disponible", missing.content[0].text)
+        # Change the actual SQLite evaluation, then cross the same protocol boundary again.
+        db = sqlite3.connect(self.file)
+        with db:
+            raw = json.loads(db.execute("SELECT llm_rationale_json FROM jobs WHERE id=1").fetchone()[0])
+            raw["profile_revision"] = "obsolete"
+            raw["cv_report"] = {"ats": {"readability": 85}}
+            db.execute("UPDATE jobs SET llm_rationale_json=? WHERE id=1", (json.dumps(raw),))
+        db.close()
+        for name, args in (
+            ("get_job_details", {"job_id": 1}),
+            ("explain_match", {"job_id": 1}),
+            ("compare_jobs", {"job_ids": [1, 2]}),
+        ):
+            payload = serialized_metrics(await client.call_tool(name, args))
+            stale = payload["items"][0] if name == "compare_jobs" else payload
+            self.assertTrue(stale["needs_reevaluation"])
+            self.assertIsNone(stale["priority"])
+            self.assertIsNone(stale["verified_coverage"])
+            self.assertIsNone(stale["evidence_adjusted_fit"])
+            self.assertEqual(stale["historical_verified_coverage"], 0)
+            self.assertEqual(stale["historical_evidence_adjusted_fit"], 0)
+            self.assertEqual(stale["document_quality_score"], 85)
 
     async def test_stdio(self):
         async with mcp_client.session() as client:
@@ -170,6 +227,15 @@ class Protocol(unittest.IsolatedAsyncioTestCase):
             finally:
                 server.should_exit = True
                 await task
+
+    def test_stale_payload_and_gaps(self):
+        with patch.object(mcp_tools, "current_revision", return_value="new"):
+            stale = mcp_tools.get_job_details(1)
+            self.assertTrue(stale["needs_reevaluation"])
+            self.assertIsNone(stale["verified_coverage"])
+            self.assertIsNone(stale["evidence_adjusted_fit"])
+            self.assertEqual(stale["historical_verified_coverage"], 0)
+            self.assertEqual(mcp_tools.get_skill_gaps()["items"], [])
 
     def test_read_only(self):
         with mcp_tools.reader() as db:

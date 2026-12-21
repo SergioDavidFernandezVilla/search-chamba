@@ -579,6 +579,7 @@ def generate_cv(
     )
     if not mcp_writes.approve_cv(job_id, job["title"], report, draft.summary, lines):
         return dict(changed=False, result="cancelled")
+    report["local_achievements"] = [wording for _, wording in lines]
     uri = settings.database_path.resolve().as_uri() + "?mode=rw"
     with closing(sqlite3.connect(uri, uri=True, timeout=5)) as db, db, TemporaryDirectory() as temp:
         db.row_factory = sqlite3.Row

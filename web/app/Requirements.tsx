@@ -1,3 +1,5 @@
+import { fitLabels } from './fitMetrics'
+
 const relations: Record<string, string> = {
   concept: 'Concepto relacionado',
   technology: 'Tecnología compatible',
@@ -31,6 +33,8 @@ export type Assessment = {
   initial_fit_score?: number | null
   verified_coverage?: number | null
   evidence_adjusted_fit?: number | null
+  historical_verified_coverage?: number | null
+  historical_evidence_adjusted_fit?: number | null
   document_quality_score?: number | null
   requires_review?: boolean
   threshold?: number
@@ -51,29 +55,31 @@ export type Assessment = {
 }
 
 export function FitSummary({ a, score }: { a: Assessment; score: number | null }) {
-  const initial = a.initial_fit_score ?? score
-  const verified = a.verified_coverage ?? a.coverage
+  const labels = fitLabels(a, score)
   return (
     <span className="flex flex-col gap-1">
-      <small>Afinidad inicial {initial ?? '—'}/100</small>
-      <small>Cobertura verificada {verified == null ? '—' : verified + '%'}</small>
-      <small>Afinidad ajustada {a.evidence_adjusted_fit ?? '—'}/100</small>
-      {initial != null && initial >= 75 && (verified == null || verified < 50) && (
-        <small className="flags">Afinidad alta, evidencia insuficiente</small>
-      )}
+      <small>Afinidad inicial {labels.initial}</small>
+      <small className={a.needs_reevaluation ? 'flags' : undefined}>
+        Cobertura verificada · {labels.coverage}
+      </small>
+      <small>Afinidad ajustada · {labels.adjusted}</small>
+      {labels.historical && <small>{labels.historical}</small>}
+      {labels.warning && <small className="flags">Afinidad alta, evidencia insuficiente</small>}
     </span>
   )
 }
 
 export function Requirements({ a }: { a: Assessment }) {
   if (!a.decision) return null
+  const labels = fitLabels(a, null)
   return (
     <div className="requirements">
       <h3>
         {decisions[a.decision]}
         {a.priority != null && ' · Prioridad ' + a.priority + '/100'}
       </h3>
-      <p>Cobertura técnica con evidencia · {a.coverage == null ? 'Sin datos' : a.coverage + '%'}</p>
+      <p>Cobertura técnica con evidencia · {labels.coverage}</p>
+      {labels.historical && <p>{labels.historical}</p>}
       {!!a.blockers?.length && <p className="flags">Impedimentos · {a.blockers.join(' · ')}</p>}
       {!!a.pending?.length && <p>Por verificar · {a.pending.join(' · ')}</p>}
       {a.decision === 'below' && <p>Se requieren {a.threshold} puntos de afinidad.</p>}

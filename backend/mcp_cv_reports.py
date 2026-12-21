@@ -93,7 +93,9 @@ def refresh_report(db, job, profile, item, packet):
     except PdfReadError:
         return False
     body = compact(text)
-    visible = dict(zip(keys, data["achievements"], strict=True))
+    from backend.pipeline.document_review import local_wording
+
+    visible = local_wording(profile, keys, packet, item.get("local_achievements"))
     if not all(compact(line) and compact(line) in body for line in visible.values()):
         return
     cv = profile.model_copy(deep=True)
@@ -202,12 +204,17 @@ def reports(db, job_id, *, version=None):
             except (ValueError, TypeError, KeyError, AttributeError, LookupError):
                 logging.getLogger(__name__).warning("Unable to refresh CV report version %s", row["id"])
                 item["refresh_pending"] = True
+        item.pop("local_achievements", None)
         results.append(item)
     return results
 
 
 def public_report(report):
     return redact(
-        {k: v for k, v in report.items() if k not in ("skills", "bullet_ids", "headline", "achievements", "project_bullets")},
+        {
+            k: v
+            for k, v in report.items()
+            if k not in ("skills", "bullet_ids", "headline", "achievements", "project_bullets", "local_achievements")
+        },
         sensitive_names(load_profile()),
     )
