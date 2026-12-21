@@ -7,16 +7,15 @@ from hashlib import sha256
 from . import taxonomy
 from .assessment import GROUP, Requirement, assessment, audit, fit_metrics, technologies
 from .ats3 import DOMAIN_RX, VERSION, positive, signals
-from .ats_keywords import canonical, clauses, normalized, scan
+from .ats_keywords import OPTIONAL, REQUIRED, apply_group_override, canonical, clauses, normalized, scan, term_groups
 from .ghost_filter import clean
 from .semantics import concepts, normalize, words
 from .transfer import analogies
 
 SKIP = re.compile(r"(?i)\b(?:no .{0,70} experience (?:needed|required)|not required|no se requiere|no es necesario)\b")
 CUE = re.compile(
-    r"(?i)\b(?:must have|required|requirements?|requisitos?|experience with|proficiency in|experiencia en|conocimientos de|imprescindible|mandatory|you have|you will|responsibilities|deberas|responsabilidades)\b"
+    r"(?i)\b(?:experience with|proficiency in|experiencia en|conocimientos de|you have|you will|responsibilities|deberas|responsabilidades)\b"
 )
-OPTIONAL = re.compile(r"(?i)\b(?:nice.to.have|preferred|a plus|desirable|deseable|opcional|optional|ideally|bonus)\b")
 WORD = re.compile(r"(?<!\w)(?:[A-Z]+[a-z]+[A-Z][a-zA-Z0-9]*|[A-Z][a-z]+[A-Z][A-Za-z0-9]+|[A-Z]{2,8})(?!\w)")
 NOISE = taxonomy.novel_noise()
 
@@ -39,19 +38,34 @@ def gaps(job, requirements):
     # A row naming one technology does not classify every technology in its
     # quoted clause (e.g. a Python row citing "Python and Rust required").
     represented = set()
+    mandatory = set()
     for r in requirements:
         names = list(technologies(r["name"]))
-        represented.update(set().union(*(names or list(technologies(r.get("quote", ""))))))
+        terms = set().union(*(names or list(technologies(r.get("quote", "")))))
+        represented.update(terms)
+        if r["kind"] == "mandatory" and r.get("quote_verified"):
+            mandatory.update(terms)
     snippets = []
     for clause in re.split(r"(?<=[.;!?])\s+|[•●]", description):
         clause = clause.strip()
         if not 8 <= len(clause) <= 600 or SKIP.search(clause):
             continue
-        if not (CUE.search(normalize(clause)) or OPTIONAL.search(clause)):
+        value = normalized(clause)
+        if not (REQUIRED.search(value) or CUE.search(value) or OPTIONAL.search(value)):
             continue
-        tags = sorted({m.group() for m in GROUP.finditer(clause) if not (set().union(*technologies(m.group())) & represented)})
+        required = [part for part, kind in clauses(value, "review") if kind == "mandatory"]
+        tags = sorted(
+            {
+                m.group()
+                for m in GROUP.finditer(clause)
+                if not (
+                    set().union(*technologies(m.group()))
+                    & (mandatory if any(normalized(m.group()) in part for part in required) else represented)
+                )
+            }
+        )
         if tags and clause in description:
-            snippets.append(dict(quote=clause, keywords=tags[:12], suggested="preferred" if OPTIONAL.search(clause) else "review"))
+            snippets.append(dict(quote=clause, keywords=tags[:12], suggested="preferred" if OPTIONAL.search(value) else "review"))
     return snippets[:20]
 
 
@@ -64,12 +78,14 @@ def pending_mandatory_terms(analysis):
         if SKIP.search(quote):
             continue
         required = [part for part, kind in clauses(normalized(quote), "review") if kind == "mandatory"]
-        tags = [
-            term
-            for term in gap.get("keywords", [])
-            if overrides.get(canonical(term)) not in ("ignored", "preferred")
-            and any(re.search(r"(?<!\w)" + re.escape(normalized(term)) + r"(?!\w)", part) for part in required)
-        ]
+        tags = []
+        for term in gap.get("keywords", []):
+            if not any(re.search(r"(?<!\w)" + re.escape(normalized(term)) + r"(?!\w)", part) for part in required):
+                continue
+            for options in term_groups(term):
+                active, kind = apply_group_override(options, "mandatory", overrides)
+                if active and kind == "mandatory":
+                    tags.append(term if active == options else " / ".join(active))
         if tags:
             pending.append("Requisito obligatorio por clasificar: " + ", ".join(tags))
     return pending
@@ -171,6 +187,16 @@ def recover(job, analysis, profile, index=None):
         requests.append(Requirement.model_validate(item))
     checked = audit(requests, sources, facts, profile)
     for i, (old, row) in enumerate(zip(analysis["requirements"], checked, strict=True)):
+        if (
+            old.get("manual_override")
+            and old.get("reviewed_at")
+            and row["quote_verified"]
+            and row["quote"] == " ".join(old.get("quote", "").split())
+            and row["status"] == "unknown"
+            and old.get("evidence_ids")
+            and all(key in facts for key in old["evidence_ids"])
+        ):
+            row.update(status="met", evidence_ids=old["evidence_ids"], manual_override=True, reviewed_at=old["reviewed_at"])
         if row["status"] == "unknown" and old.get("evidence_relation"):
             row.setdefault("evidence_relation", old["evidence_relation"])
         if row["kind"] == "contract" and old.get("reviewed_at"):
@@ -199,6 +225,6 @@ def recover(job, analysis, profile, index=None):
     initial = job.get("match_score")
     data.update(fit_metrics(data.get("initial_fit_score") if initial is None else initial, data))
     data["requires_review"] = data["decision"] in ("review", "blocked")
-    data["matched_requirements"] = [r["name"] for r in checked if r["status"] in ("met", "equivalent")]
+    data["matched_requirements"] = [r["name"] for r in checked if r["status"] in ("met", "equivalent") and not r.get("manual_override")]
     data["summary"] = ", ".join(data["matched_requirements"]) or "Sin coincidencias verificadas"
     return data
