@@ -58,8 +58,48 @@ def words(text):
     return set(re.findall(r"[a-z]{4,}", text)) - STOP
 
 
+# Explicit contradictions must not disappear when the model shortens a citation.
+INTENT = re.compile(
+    r"\b(?:will learn|want to learn|looking to learn|intend to learn|intencion de aprender|"
+    r"quiero aprender|voy a aprender|planeo aprender|esper[oa] aprender)\b[^.;\n]*"
+)
+GO_PROSE = re.compile(r"\bgo (?:home|on|into|forward|away|outside|inside|there|shopping|for a walk)\b")
+SIMULATED = re.compile(r"\b(?:localstack|mock(?:ed|s)?|emulat\w*|simulat\w*|simulad\w*)\b")
+PROTOTYPE = re.compile(r"\b(?:prototype|prototipo|poc|proof of concept|prueba de concepto|sandbox|tutorial)\b")
+PRODUCTION = re.compile(r"\b(?:production|produccion|live environment)\b")
+ADVANCED = re.compile(r"\b(?:advanced|avanzad[oa]|expert.level|nivel experto)\b")
+BASIC = re.compile(r"\b(?:basic|basico|basica|beginner|introductory|introductorio|introductoria|principiante)\b")
+VERSIONED = re.compile(
+    r"(?<!\w)(python|java|react|node\.?js|typescript|postgres(?:ql)?|go|golang|"
+    r"c\+\+|c#|webgl|vulkan)\s*v?(\d+(?:\.\d+)*)(?!\w)"
+)
+
+
+def evidence_text(value):
+    from .ats3 import positive
+
+    return GO_PROSE.sub(" ", INTENT.sub(" ", positive(value)))
+
+
+def constraints_match(requirement, evidence):
+    """Reject explicit contradictions; do not infer a version or level from a keyword."""
+    if PRODUCTION.search(requirement) and (not PRODUCTION.search(evidence) or PROTOTYPE.search(evidence) or SIMULATED.search(evidence)):
+        return False
+    if ADVANCED.search(requirement) and BASIC.search(evidence):
+        return False
+    for tool, version in VERSIONED.findall(requirement):
+        reported = [v for name, v in VERSIONED.findall(evidence) if name == tool]
+        if reported and not any(
+            v.split(".")[0] == version.split(".")[0]
+            and (len(version.split(".")) == 1 or v == version or v.startswith(version + "."))
+            for v in reported
+        ):
+            return False
+    return True
+
+
 def verify(req, ids, facts, technologies, companions=()):
-    from .ats3 import compatible, positive
+    from .ats3 import compatible
 
     label = normalize(req.name)
     quote = normalize(req.quote)
@@ -83,15 +123,19 @@ def verify(req, ids, facts, technologies, companions=()):
     demonstrated = set()
     duration = 0
     for key in ids:
-        text = positive(facts[key])
+        text = evidence_text(facts[key])
+        if not constraints_match(quote, text):
+            continue
         tech = set().union(*technologies(text))
         if re.search(r"\b(?:postgres(?:ql)?|mysql|sqlite)(?:\s*\d+)?\b", text):
             tech.add("sql")
-        if "localstack" in text and re.search(r"\b(?:emulat\w+|simulat\w+)\b", text):
+        if SIMULATED.search(text):
             tech.discard("aws")
         if "fastapi" in tech or "django" in tech or "flask" in tech:
             tech.add("python")
         matches = meaning & concepts(text)
+        if SIMULATED.search(text) and "aws" not in tech:
+            matches.discard("cloud")
         if "fullstack" in meaning and concepts(text) >= {"frontend", "backend"}:
             matches.add("fullstack")
         if required:
@@ -108,7 +152,7 @@ def verify(req, ids, facts, technologies, companions=()):
                 duration = max(duration, int(number))
     if not relevant:
         return [], "unsupported"
-    if not compatible(label, " ".join(positive(facts[k]) for k in relevant)):
+    if not compatible(label, " ".join(evidence_text(facts[k]) for k in relevant)):
         return [], "partial"
     if any(not group & covered for group in required) or (years and duration < int(years[1])):
         return [], "partial"

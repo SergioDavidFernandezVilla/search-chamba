@@ -1,7 +1,9 @@
 """Revision hashing, report projection, and redacted report retrieval for MCP CVs."""
 
 import json
+import logging
 import sqlite3
+from copy import deepcopy
 from hashlib import sha256
 from io import BytesIO
 from types import SimpleNamespace
@@ -141,34 +143,50 @@ def reports(db, job_id, *, version=None):
     try:
         profile = _resolve_email(db, job_id, load_profile())
         current = revisions(job, profile)
-    except (OSError, ValueError):
+    except (OSError, ValueError, TypeError, AttributeError):
         current = None
-    results = [
-        dict(
-            json.loads(r["report"]),
-            version=r["id"],
-            created_at=r["created_at"],
-            stale=not current or r["revision"] not in current,
-            reviewer=r["reviewer"],
-            review=json.loads(r["critique"] or "null"),
-            sent_format=r["format"],
-            achievements=(json.loads(r["packet"] or "{}").get("achievements") if r["packet"] else None),
-        )
-        for r in rows
-    ]
+    results = []
+    want_hash = None
     if current is not None:
-        analysis_overrides = (json.loads(job["llm_rationale_json"] or "{}")).get("keyword_overrides") or {}
+        analysis_overrides = json.loads(job["llm_rationale_json"] or "{}").get("keyword_overrides") or {}
         want_hash = _overrides_hash(analysis_overrides)
-        for item, row in zip(results, rows, strict=True):
-            ats = item.get("ats") or {}
-            old_fit = (item.get("diagnosis") or {}).get("version") == 6
-            if old_fit or item.get("semantic_version") != ats4.VERSION or ats.get("overrides_hash") != want_hash:
-                if not refresh_report(db, job, profile, item, row["packet"]):
-                    item["refresh_pending"] = True
-                    continue
-                if "ats" in item and isinstance(item["ats"], dict):
-                    item["ats"]["overrides_hash"] = want_hash
-                    item["keyword_overrides"] = analysis_overrides
+    for row in rows:
+        try:
+            saved = json.loads(row["report"])
+            packet = json.loads(row["packet"]) if row["packet"] else {}
+            review = json.loads(row["critique"] or "null")
+            if not isinstance(saved, dict) or not isinstance(packet, dict) or (review is not None and not isinstance(review, dict)):
+                raise ValueError("Invalid stored report")
+            item = dict(
+                saved,
+                version=row["id"],
+                created_at=row["created_at"],
+                stale=not current or row["revision"] not in current,
+                reviewer=row["reviewer"],
+                review=review,
+                sent_format=row["format"],
+                achievements=packet.get("achievements"),
+            )
+        except (ValueError, TypeError):
+            logging.getLogger(__name__).warning("Unreadable CV report version %s", row["id"])
+            continue
+        if current is not None:
+            try:
+                ats = item.get("ats") or {}
+                old_fit = (item.get("diagnosis") or {}).get("version") == 6
+                if old_fit or item.get("semantic_version") != ats4.VERSION or ats.get("overrides_hash") != want_hash:
+                    refreshed = deepcopy(item)
+                    if refresh_report(db, job, profile, refreshed, row["packet"]):
+                        if isinstance(refreshed.get("ats"), dict):
+                            refreshed["ats"]["overrides_hash"] = want_hash
+                            refreshed["keyword_overrides"] = analysis_overrides
+                        item = refreshed
+                    else:
+                        item["refresh_pending"] = True
+            except (ValueError, TypeError, KeyError, AttributeError, LookupError):
+                logging.getLogger(__name__).warning("Unable to refresh CV report version %s", row["id"])
+                item["refresh_pending"] = True
+        results.append(item)
     return results
 
 
