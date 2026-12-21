@@ -131,6 +131,10 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(checked["matched_requirements"], [])
         self.assertEqual(coverage(job, checked["requirements"], {self.bullet.id: (self.bullet.text, self.bullet.text)})["percent"], 0)
         self.assertTrue(self.gate(job, checked)["errors"])
+        fresh = self.analysis([dict(requirement("Rust", self.bullet.id), status="unknown", evidence_ids=[])])
+        rescored = recover(dict(job, llm_rationale_json=json.dumps(saved)), fresh, self.profile)
+        self.assertTrue(rescored["requirements"][0]["manual_override"])
+        self.assertEqual(rescored["verified_coverage"], 0)
         self.bullet.text = "Implemented Rust API."
         confirmed = recover(job, checked, self.profile)
         self.assertFalse(confirmed["requirements"][0].get("manual_override"))
