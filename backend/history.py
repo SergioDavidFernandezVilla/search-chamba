@@ -7,7 +7,7 @@ from fastapi import HTTPException
 
 from backend.pipeline.assessment import priority
 
-VERSION = "14.0"
+VERSION = "14.1"
 
 
 def capture(db, job_id, submitted_at, folder=None, *, include_cv=True, threshold=75):

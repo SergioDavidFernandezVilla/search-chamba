@@ -51,7 +51,7 @@ def review_requirement(id: int, body: review.Review):
     if profile is None or profile_revision is None:
         raise HTTPException(409, "No se pudo verificar el perfil vigente. Reevalúa antes de revisar requisitos.")
     verified: dict[str, str] = {}
-    if body.decision == "met" and body.evidence_id.strip():
+    if body.decision == "met":
         verified = {
             b.id: b.text
             for g in profile.experiences + profile.projects
@@ -60,7 +60,7 @@ def review_requirement(id: int, body: review.Review):
             if b.verified
         }
     with closing(connect()) as db, db:
-        return review.resolve(db, id, body, verified, profile_revision)
+        return review.resolve(db, id, body, verified, profile_revision, profile)
 
 
 @evidence_router.get("/jobs/{id}/evidence")

@@ -168,6 +168,24 @@ def priority_at(value, start, end, kind):
     return kind
 
 
+def apply_group_override(options, kind, overrides):
+    """Apply the same explicit alternative/group classifications to every consumer."""
+    group_override = overrides.get(canonical(" / ".join(sorted(options)))) if len(options) > 1 else None
+    if group_override == "ignored":
+        return (), kind
+    active = tuple(t for t in options if overrides.get(canonical(t)) != "ignored")
+    decisions = [overrides.get(canonical(t)) for t in active]
+    if group_override == "mandatory" or "mandatory" in decisions:
+        kind = "mandatory"
+    elif group_override == "preferred" or all(v == "preferred" for v in decisions):
+        kind = "preferred"
+    return active, kind
+
+
+def term_groups(term):
+    return _split_term(alternatives(normalized(term)))
+
+
 def vocabulary(job, requirements, overrides=None, *, preserve_groups=False):
     groups = {}
     other = set()
@@ -269,17 +287,9 @@ def vocabulary(job, requirements, overrides=None, *, preserve_groups=False):
     norm_overrides = {canonical(k): v for k, v in effective.items() if v in ("mandatory", "preferred", "ignored")}
     classified_rows = []
     for options, kind in groups.items():
-        group_override = norm_overrides.get(canonical(" / ".join(options))) if len(options) > 1 else None
-        if group_override == "ignored":
-            continue
-        active = tuple(t for t in options if norm_overrides.get(canonical(t)) != "ignored")
+        active, kind = apply_group_override(options, kind, norm_overrides)
         if not active:
             continue
-        decisions = [norm_overrides.get(canonical(t)) for t in active]
-        if group_override == "mandatory" or "mandatory" in decisions:
-            kind = "mandatory"
-        elif group_override == "preferred" or all(v == "preferred" for v in decisions):
-            kind = "preferred"
         classified_rows.append((active, kind))
     if preserve_groups:
         # Retain each original denominator entry even if a reduced OR
