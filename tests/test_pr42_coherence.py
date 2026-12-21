@@ -12,7 +12,7 @@ from test_pr2_ats8_regressions import pdf_bytes, requirement
 from backend import mcp_cv
 from backend.dynamic import fingerprint
 from backend.history import VERSION
-from backend.pipeline.assessment import Requirement, audit, current_revision, priority
+from backend.pipeline.assessment import Requirement, audit, current_revision, outdated, priority
 from backend.pipeline.assistant_cv import coverage
 from backend.pipeline.ats_inventory import recover
 from backend.pipeline.cv_quality import inspect_text
@@ -167,8 +167,17 @@ class CoherenceTests(unittest.TestCase):
                     rank = priority(job, dict(data, keyword_overrides={"rust": "ignored"}), 75, revision=fingerprint(self.profile))
                     self.assertEqual(rank["decision"], "clear")
 
+    def test_omitted_term_in_shared_mandatory_quote(self):
+        quote = "Python and Rust required"
+        job = dict(self.job, description=quote)
+        data = recover(job, self.analysis([dict(requirement("Python", self.bullet.id), quote=quote)]), self.profile)
+        self.assertEqual(data["decision"], "review")
+        self.assertIn("Rust", " ".join(data["pending"]))
+        self.assertFalse(data["blockers"])
+
     def test_unavailable_profile_and_stale_manual_review_fail_closed(self):
         data = self.analysis([requirement("Python", self.bullet.id)])
+        self.assertTrue(outdated(data, None))
         with patch("backend.profile.load_profile", side_effect=FileNotFoundError):
             ranked = priority(self.job, data, 75, revision=current_revision())
         self.assertTrue(ranked["needs_reevaluation"])

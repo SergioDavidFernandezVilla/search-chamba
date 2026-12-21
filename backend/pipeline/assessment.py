@@ -128,9 +128,7 @@ def assessment(analysis):
     technical = [r for r in requirements if r["kind"] != "contract"]
     weights = {"mandatory": 4, "preferred": 2, "learnable": 1}
     total = sum(weights.get(r["kind"], 1) for r in technical)
-    supported = sum(
-        weights.get(r["kind"], 1) for r in technical if r["status"] in ("met", "equivalent") and not r.get("manual_override")
-    )
+    supported = sum(weights.get(r["kind"], 1) for r in technical if r["status"] in ("met", "equivalent") and not r.get("manual_override"))
     return {
         "blockers": list(dict.fromkeys(missing)),
         "pending": list(dict.fromkeys(unknown)),
@@ -161,10 +159,10 @@ def fit_metrics(score, analysis, coverage=None):
     )
 
 
-def outdated(analysis, profile_revision=None):
+def outdated(analysis, profile_revision=_UNSPECIFIED_REVISION):
     from backend.history import VERSION
 
-    if profile_revision is not None and analysis.get("profile_revision") != profile_revision:
+    if profile_revision is None or (profile_revision is not _UNSPECIFIED_REVISION and analysis.get("profile_revision") != profile_revision):
         return True
     return not isinstance(analysis.get("requirements"), list) or analysis.get("algorithm") != VERSION
 
@@ -205,7 +203,7 @@ def priority(job, analysis, threshold, now=None, revision=_UNSPECIFIED_REVISION)
     result = assessment(analysis)
     decision = result["decision"]
     # Omitted revision is reserved for historical/internal projections; explicit None is unverifiable.
-    invalid_revision = revision is None or outdated(analysis, None if revision is _UNSPECIFIED_REVISION else revision)
+    invalid_revision = outdated(analysis, revision)
     if job.get("status") in ("scored", "ready_for_review") and invalid_revision:
         decision = "blocked" if job.get("remote_eligible") == "incompatible" else "review"
         result.update(needs_reevaluation=True, blockers=[], pending=["Evaluación anterior. Reevalúa antes de preparar el CV."])

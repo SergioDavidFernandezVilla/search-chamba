@@ -46,8 +46,9 @@ def review_requirement(id: int, body: review.Review):
         profile = load_profile() if callable(load_profile) else None
         profile_revision = fingerprint(profile) if profile is not None else None
     except (OSError, ValueError, TypeError, AttributeError, YAMLError, sqlite3.Error):
+        profile = None
         profile_revision = None
-    if profile_revision is None:
+    if profile is None or profile_revision is None:
         raise HTTPException(409, "No se pudo verificar el perfil vigente. Reevalúa antes de revisar requisitos.")
     verified: dict[str, str] = {}
     if body.decision == "met" and body.evidence_id.strip():

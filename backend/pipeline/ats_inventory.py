@@ -36,7 +36,12 @@ def locate(name, sources):
 def gaps(job, requirements):
     """Candidate clauses only. An assistant must approve their scope and priority."""
     description = clean(job["description"])
-    cited = " ".join(r.get("quote", "") for r in requirements).casefold()
+    # A row naming one technology does not classify every technology in its
+    # quoted clause (e.g. a Python row citing "Python and Rust required").
+    represented = set()
+    for r in requirements:
+        names = list(technologies(r["name"]))
+        represented.update(set().union(*(names or list(technologies(r.get("quote", ""))))))
     snippets = []
     for clause in re.split(r"(?<=[.;!?])\s+|[•●]", description):
         clause = clause.strip()
@@ -44,7 +49,7 @@ def gaps(job, requirements):
             continue
         if not (CUE.search(normalize(clause)) or OPTIONAL.search(clause)):
             continue
-        tags = sorted({m.group() for m in GROUP.finditer(clause) if m.group().lower() not in cited})
+        tags = sorted({m.group() for m in GROUP.finditer(clause) if not (set().union(*technologies(m.group())) & represented)})
         if tags and clause in description:
             snippets.append(dict(quote=clause, keywords=tags[:12], suggested="preferred" if OPTIONAL.search(clause) else "review"))
     return snippets[:20]
@@ -56,7 +61,7 @@ def pending_mandatory_terms(analysis):
     pending = []
     for gap in (analysis.get("ats3") or {}).get("unreviewed", []):
         quote = gap.get("quote", "")
-        if SKIP.search(quote) or gap.get("suggested") == "preferred":
+        if SKIP.search(quote):
             continue
         required = [part for part, kind in clauses(normalized(quote), "review") if kind == "mandatory"]
         tags = [
